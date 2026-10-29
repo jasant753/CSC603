@@ -272,6 +272,35 @@ http://localhost:3000
 
 You should see the GenAI Adventure interface.
 
+### 7. Ollama local API setup
+
+
+Download and install Ollama: 
+
+https://ollama.com/download
+
+Download Llama 3.2
+
+```powershell
+ollama pull llama3.2
+```
+
+To test run:
+
+```powershell
+ollama run llama3.2
+```
+and enter a prompt to verify the model generates a response.
+
+Ollama exposes a local API at http://localhost:11434
+
+Test the API using 
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:11434/api/tags"
+```
+
+
 
 ## Daily Setup
 

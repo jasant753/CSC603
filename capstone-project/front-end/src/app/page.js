@@ -13,43 +13,43 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(false);
 
   
-  async function submitAction() {
-    if (!action.trim() || loading) return;
+async function submitAction() {
+  if (!action.trim() || loading) return;
 
-    setLoading(true);
+  setLoading(true);
 
-    try {
-      const response = await fetch(
-        'http://localhost:8080/api/game/action',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            action: action
-          })
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error('Backend request failed');
+  try {
+    const response = await fetch(
+      'http://localhost:8080/api/game/action',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          sessionId: 'test_session',
+          action: action
+        })
       }
+    );
 
-      const data = await response.json();
-
-      setStory(data.narration);
-      setAction('');
-
-    } catch (error) {
-      console.error(error);
-      setStory('Unable to connect to the game server.');
-
-    } finally {
-      setLoading(false);
+    if (!response.ok) {
+      throw new Error(`Backend request failed: ${response.status}`);
     }
-  }
 
+    const data = await response.json();
+
+    setStory(data.narration);
+    setAction('');
+
+  } catch (error) {
+    console.error('Game API error:', error);
+    setStory('Unable to connect to the game server.');
+
+  } finally {
+    setLoading(false);
+  }
+}
 
   return (
     <div className="dashboard">
