@@ -1,3 +1,4 @@
+
 package edu.sfsu.app.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -17,59 +18,141 @@ public class LlamaService {
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newHttpClient();
 
-    private static final String SYSTEM_PROMPT = """
-        You are the narrator of an interactive fantasy adventure game.
-
-        Rules:
-        - Write in second person ("You enter the forest...").
-        - Continue the existing story using previous events.
-        - Describe environments and characters vividly.
-        - Respond meaningfully to the player's actions.
-        - Maintain continuity with previous events.
-        - Do not decide the player's next action.
-        - Keep responses around 100-150 words.
-        - End with an interesting situation that invites another action.
-        - Return only story narration, without explanations.
-        """;
-
+    // Generate narration for a player action
     public String generateStory(String context) throws Exception {
 
-        String body = mapper.writeValueAsString(Map.of(
-                "model", "llama3.2",
-                "system", SYSTEM_PROMPT,
-                "prompt", context,
-                "stream", false
-        ));
+        String prompt = """
+            You are the narrator of an interactive text adventure game.
+
+            NARRATION RULES:
+            - Write in second-person perspective ("you").
+            - Keep responses between 40 and 80 words.
+            - Describe the direct result of the player's action.
+            - Introduce meaningful discoveries, obstacles, or consequences.
+            - Avoid repetitive scenery descriptions.
+            - Maintain consistency with previous events.
+            - Never decide the player's next action.
+            - Allow creative solutions to problems.
+            - Do not use Markdown formatting.
+            - Do not generate JSON. Return only narration.
+
+            STORY CONTEXT:
+            %s
+            """.formatted(context);
+
+        return generate(prompt, false);
+    }
+
+    // Generate a new adventure plan
+    public String generateAdventure() throws Exception {
+
+        String prompt = """
+            You are the game designer for an interactive fiction game.
+
+            Generate a unique adventure beginning in a mysterious forest.
+
+            Invent:
+            - An original adventure title.
+            - One compelling main objective.
+            - A reason the player should pursue that objective.
+            - Three to five possible story events.
+            - Two or three important characters.
+            - At least two possible endings.
+
+            RULES:
+            - Make the adventure creative and unpredictable.
+            - Avoid generic fetch quests.
+            - Events are possibilities, not mandatory steps.
+            - Allow players to solve problems creatively.
+            - Make the objective achievable.
+            - Do not write the entire story.
+            - Do not include Markdown formatting.
+            - Return ONLY valid JSON.
+
+            Use exactly this JSON structure:
+
+            {
+              "title": "Adventure title",
+              "objective": "Main objective",
+              "motivation": "Reason to pursue the objective",
+              "possibleEvents": [
+                "Possible event 1",
+                "Possible event 2",
+                "Possible event 3"
+              ],
+              "characters": [
+                "Character 1",
+                "Character 2"
+              ],
+              "possibleEndings": [
+                "Ending 1",
+                "Ending 2"
+              ]
+            }
+            """;
+
+        return generate(prompt, true);
+    }
+
+    // Shared method for communicating with Ollama
+    private String generate(String prompt, boolean jsonMode)
+            throws Exception {
+
+        // Build the Ollama request
+        Map<String, Object> requestBody;
+
+        if (jsonMode) {
+            requestBody = Map.of(
+                    "model", "llama3.2",
+                    "prompt", prompt,
+                    "stream", false,
+                    "format", "json"
+            );
+        } else {
+            requestBody = Map.of(
+                    "model", "llama3.2",
+                    "prompt", prompt,
+                    "stream", false
+            );
+        }
+
+        String json = mapper.writeValueAsString(requestBody);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:11434/api/generate"))
-                .timeout(Duration.ofMinutes(2))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .timeout(Duration.ofMinutes(3))
+                .POST(HttpRequest.BodyPublishers.ofString(json))
                 .build();
 
+        // Send the request to Ollama
         HttpResponse<String> response = client.send(
                 request,
                 HttpResponse.BodyHandlers.ofString()
         );
 
         if (response.statusCode() != 200) {
-            throw new IllegalStateException(
-                    "Ollama request failed: " + response.statusCode()
-                            + " " + response.body()
+            throw new RuntimeException(
+                    "Ollama request failed: " + response.body()
             );
         }
 
+        // Extract the generated response
         JsonNode result = mapper.readTree(response.body());
 
-        String narration = result.path("response").asText();
+        String output = result.path("response").asText();
 
-        if (narration.isBlank()) {
-            throw new IllegalStateException(
-                    "Ollama returned empty narration"
+        if (output.isBlank()) {
+            throw new RuntimeException(
+                    "Ollama returned an empty response"
             );
         }
 
-        return narration;
+        // Check that adventure output is valid JSON
+        if (jsonMode) {
+            mapper.readTree(output);
+        }
+
+        return output;
     }
 }

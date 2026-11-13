@@ -1,35 +1,42 @@
 
-/* Global reset */
-
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
+/* Global colors */
 
 :root {
-  --bg: #f8f8fa;
-  --surface: #ffffff;
-  --border: #e4e4e7;
-  --text: #18181b;
-  --text-muted: #71717a;
-  --accent: #18181b;
-  --accent-hover: #3f3f46;
-  --radius: 8px;
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
+  --background: #e9e2d1;
+  --paper: #f3eddf;
+  --text: #302b24;
+  --muted: #746b5d;
+  --border: #b8ad97;
+  --accent: #574a35;
+  --error: #9c4038;
 }
 
-html, body {
+/* Global reset */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
   min-height: 100%;
-  font-family: -apple-system, BlinkMacSystemFont,
-    'Segoe UI', system-ui, sans-serif;
-  font-size: 14px;
-  line-height: 1.6;
-  color: var(--text);
-  background: var(--bg);
 }
 
-button, input {
+body {
+  background: var(--background);
+  color: var(--text);
+  font-family: "Courier New", Courier, monospace;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+button,
+input {
   font: inherit;
 }
 
@@ -40,95 +47,173 @@ button {
 /* Main game layout */
 
 .dashboard {
-  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 20px;
+}
+
+/* Navigation */
+
+.navbar {
+  width: 100%;
+  max-width: 900px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  padding: 24px 48px;
+}
+
+.navbar-logo {
+  font-size: 22px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* Main content */
+
+.main {
+  width: 100%;
+  max-width: 900px;
+  flex: 1;
   display: flex;
   flex-direction: column;
 }
 
-.navbar {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  padding: 0 32px;
-  height: 64px;
-  display: flex;
-  align-items: center;
-}
-
-.navbar-logo {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.4px;
-}
-
-.main {
-  flex: 1;
-  max-width: 900px;
-  width: 100%;
-  margin: 0 auto;
-  padding: 48px 24px;
-}
-
-/* Adventure story card */
+/* Adventure card */
 
 .user-card {
-  background: var(--surface);
+  flex: 1;
+  background: var(--paper);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-md);
-  padding: 32px;
+  box-shadow: 0 8px 35px rgba(48, 43, 36, 0.07);
+  padding: 38px 48px 48px;
+  overflow-wrap: anywhere;
 }
 
 .user-card h2 {
-  font-size: 22px;
-  font-weight: 600;
-  margin-bottom: 16px;
+  margin: 0 0 24px;
+  font-size: clamp(26px, 4vw, 38px);
+  line-height: 1.3;
+  letter-spacing: 2px;
+  font-weight: bold;
 }
 
 .user-card p {
-  color: var(--text-muted);
-  font-size: 15px;
+  margin: 0 0 24px;
+  color: var(--text);
+  font-size: 16px;
   line-height: 1.8;
-  margin-bottom: 24px;
   white-space: pre-wrap;
+}
+
+/* Generated adventure details */
+
+.adventure-info {
+  margin-bottom: 32px;
+  padding: 20px 24px;
+  border-left: 3px solid var(--accent);
+  background: rgba(87, 74, 53, 0.05);
+}
+
+.adventure-info p {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.adventure-info p:last-child {
+  margin-bottom: 0;
+}
+
+.adventure-info strong {
+  color: var(--text);
+}
+
+/* New Adventure button */
+
+.new-adventure-button {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  padding: 12px 20px;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  margin-bottom: 24px;
+}
+
+.new-adventure-button:hover:not(:disabled) {
+  background: var(--text);
+  color: var(--paper);
+  border-color: var(--text);
+}
+
+.new-adventure-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 /* Player input */
 
 .player-input {
   display: flex;
+  align-items: center;
   gap: 12px;
   margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.player-input::before {
+  content: ">";
+  font-size: 20px;
+  font-weight: bold;
+  color: var(--accent);
 }
 
 .player-input input {
   flex: 1;
   min-width: 0;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: none;
   outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+  caret-color: var(--accent);
 }
 
-.player-input input:focus {
-  border-color: var(--accent);
+.player-input input::placeholder {
+  color: #a29a8b;
+}
+
+.player-input input:disabled {
+  opacity: 0.6;
 }
 
 .player-input button {
-  padding: 12px 24px;
-  background: var(--accent);
-  color: white;
-  border: none;
-  border-radius: var(--radius);
-  font-weight: 500;
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--border);
+  padding: 10px 18px;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
 }
 
 .player-input button:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--text);
+  color: var(--paper);
+  border-color: var(--text);
 }
 
 .player-input button:disabled {
-  opacity: 0.5;
+  opacity: 0.35;
   cursor: not-allowed;
 }
 
@@ -153,23 +238,61 @@ button {
 /* Mobile layout */
 
 @media (max-width: 600px) {
-  .navbar {
-    padding: 0 20px;
+  .dashboard {
+    padding: 0;
   }
 
-  .main {
-    padding: 24px 16px;
+  .navbar {
+    border-left: none;
+    border-right: none;
+    padding: 22px;
+  }
+
+  .navbar-logo {
+    font-size: 18px;
   }
 
   .user-card {
-    padding: 24px;
+    padding: 28px 22px;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: none;
+  }
+
+  .user-card h2 {
+    letter-spacing: 1px;
+  }
+
+  .adventure-info {
+    padding: 16px;
   }
 
   .player-input {
-    flex-direction: column;
+    flex-wrap: wrap;
+  }
+
+  .player-input input {
+    flex-basis: calc(100% - 40px);
   }
 
   .player-input button {
+    margin-left: auto;
+  }
+
+  .new-adventure-button {
     width: 100%;
+  }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
   }
 }
