@@ -1,4 +1,3 @@
-
 /* Global colors */
 
 :root {
@@ -63,6 +62,10 @@ button {
   border: 1px solid var(--border);
   border-bottom: none;
   padding: 24px 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .navbar-logo {
@@ -235,6 +238,113 @@ button {
   }
 }
 
+/* Adventure heading and turn number */
+.adventure-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.adventure-heading h2 {
+  margin: 0;
+}
+
+.turn-number {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* Narration display */
+.story-content {
+  min-height: 180px;
+  line-height: 1.8;
+}
+
+.story-content p {
+  margin: 0 0 16px;
+  white-space: pre-wrap;
+}
+
+.previous-action {
+  color: var(--muted);
+  font-style: italic;
+  border-left: 2px solid var(--border);
+  padding-left: 14px;
+}
+
+/* Narration navigation */
+.history-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.history-controls button {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.history-controls button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.history-controls button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.history-controls span {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Smaller button in the navigation */
+.navbar .new-adventure-button {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .adventure-heading {
+    align-items: flex-start;
+  }
+
+  .history-controls {
+    gap: 8px;
+  }
+
+  .history-controls button {
+    padding: 8px;
+    font-size: 11px;
+  }
+
+  .navbar .new-adventure-button {
+    font-size: 11px;
+    padding: 7px 9px;
+  }
+}
+
+
 /* Mobile layout */
 
 @media (max-width: 600px) {
@@ -288,6 +398,7 @@ button {
 /* Accessibility */
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {

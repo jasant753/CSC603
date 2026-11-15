@@ -1,19 +1,23 @@
+
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function DashboardPage() {
   const [story, setStory] = useState(
     'Click New Adventure to begin your journey.'
   );
-
-  // Player input and loading state
   const [action, setAction] = useState('');
   const [loading, setLoading] = useState(false);
-
-  // New: adventure information
   const [sessionId, setSessionId] = useState(null);
   const [adventure, setAdventure] = useState(null);
+
+  // Store narration history for the current adventure.
+  const [history, setHistory] = useState([]);
+  const [viewedTurn, setViewedTurn] = useState(0);
+
+  const latestTurn = history.length - 1;
+  const currentEntry = history[viewedTurn];
 
   async function startNewAdventure() {
     if (loading) return;
@@ -23,9 +27,7 @@ export default function DashboardPage() {
     try {
       const response = await fetch(
         'http://localhost:8080/api/game/new',
-        {
-          method: 'POST'
-        }
+        { method: 'POST' }
       );
 
       if (!response.ok) {
@@ -37,23 +39,29 @@ export default function DashboardPage() {
       setSessionId(data.sessionId);
       setAdventure(data);
       setAction('');
-
       setStory(data.openingScene);
 
+      // Opening scene is Turn 0.
+      setHistory([
+        {
+          turn: 0,
+          playerAction: null,
+          narration: data.openingScene,
+        },
+      ]);
+      setViewedTurn(0);
     } catch (error) {
       console.error('Adventure API error:', error);
       setStory('Unable to generate a new adventure.');
-
     } finally {
       setLoading(false);
     }
   }
 
-  // Process player action
-
   async function submitAction() {
     if (!action.trim() || loading || !sessionId) return;
 
+    const submittedAction = action.trim();
     setLoading(true);
 
     try {
@@ -62,12 +70,12 @@ export default function DashboardPage() {
         {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            sessionId: sessionId,
-            action: action
-          })
+            sessionId,
+            action: submittedAction,
+          }),
         }
       );
 
@@ -77,56 +85,153 @@ export default function DashboardPage() {
 
       const data = await response.json();
 
+      // Add the new narration without removing earlier turns.
+      const nextTurn = history.length;
+
+      setHistory((previous) => [
+        ...previous,
+        {
+          turn: nextTurn,
+          playerAction: submittedAction,
+          narration: data.narration,
+        },
+      ]);
+
+      setViewedTurn(nextTurn);
       setStory(data.narration);
       setAction('');
-
     } catch (error) {
       console.error('Game API error:', error);
       setStory('Unable to connect to the game server.');
-
     } finally {
       setLoading(false);
     }
   }
 
+  function previousTurn() {
+    setViewedTurn((turn) => Math.max(0, turn - 1));
+  }
+
+  function nextTurn() {
+    setViewedTurn((turn) => Math.min(latestTurn, turn + 1));
+  }
+
+  // Arrow keys navigate history unless the player is typing
+  useEffect(() => {
+    function handleKeyDown(event) {
+      const tag = event.target?.tagName;
+
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      ) {
+        return;
+      }
+
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        previousTurn();
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        nextTurn();
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [latestTurn]);
+
   return (
     <div className="dashboard">
       <nav className="navbar">
-        <div className="navbar-logo">
-          GenAI Adventure
-        </div>
+        <div className="navbar-logo">GenAI Adventure</div>
+
+        <button
+          className="new-adventure-button"
+          onClick={startNewAdventure}
+          disabled={loading}
+        >
+          {loading && !sessionId
+            ? 'Generating...'
+            : 'New Adventure'}
+        </button>
       </nav>
 
       <div className="main">
-
         <div className="user-card">
-          <h2>
-            {adventure ? adventure.title : 'Your Adventure'}
-          </h2>
+          <div className="adventure-heading">
+            <h2>
+              {adventure ? adventure.title : 'Your Adventure'}
+            </h2>
 
-          <p>{story}</p>
+            {history.length > 0 && (
+              <span className="turn-number">
+                Turn {viewedTurn}
+              </span>
+            )}
+          </div>
 
-          <button
-            className="new-adventure-button"
-            onClick={startNewAdventure}
-            disabled={loading}
-          >
-            {loading ? 'Please wait...' : 'New Adventure'}
-          </button>
+          <div className="story-content">
+            {currentEntry ? (
+              <>
+                {currentEntry.playerAction && (
+                  <p className="previous-action">
+                    &gt; {currentEntry.playerAction}
+                  </p>
+                )}
 
+                <p>{currentEntry.narration}</p>
+              </>
+            ) : (
+              <p>{story}</p>
+            )}
+          </div>
+
+          {history.length > 0 && (
+            <div className="history-controls">
+              <button
+                onClick={previousTurn}
+                disabled={viewedTurn === 0}
+              >
+                ← Previous
+              </button>
+
+              <span>
+                Turn {viewedTurn} of {latestTurn}
+              </span>
+
+              <button
+                onClick={nextTurn}
+                disabled={viewedTurn === latestTurn}
+              >
+                Next →
+              </button>
+            </div>
+          )}
 
           <div className="player-input">
             <input
               type="text"
               value={action}
-              onChange={(e) => setAction(e.target.value)}
+              onChange={(event) => setAction(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  submitAction();
+                }
+              }}
               placeholder="What would you like to do?"
-              disabled={loading}
+              disabled={loading || !sessionId}
             />
 
             <button
               onClick={submitAction}
-              disabled={loading || !sessionId}
+              disabled={loading || !sessionId || !action.trim()}
             >
               {loading ? 'Thinking...' : 'Submit'}
             </button>
@@ -136,6 +241,3 @@ export default function DashboardPage() {
     </div>
   );
 }
-
-
-
