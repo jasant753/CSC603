@@ -14,6 +14,7 @@ public class GameSession {
     private String title;
     private String objective;
     private String motivation;
+    private String openingScene;
     private List<String> possibleEvents;
     private List<String> characters;
     private List<String> possibleEndings;
@@ -26,6 +27,7 @@ public class GameSession {
             String title,
             String objective,
             String motivation,
+            String openingScene,
             List<String> possibleEvents,
             List<String> characters,
             List<String> possibleEndings) {
@@ -34,6 +36,7 @@ public class GameSession {
         this.title = title;
         this.objective = objective;
         this.motivation = motivation;
+        this.openingScene = openingScene;
         this.possibleEvents = possibleEvents;
         this.characters = characters;
         this.possibleEndings = possibleEndings;
@@ -53,6 +56,10 @@ public class GameSession {
 
     public String getMotivation() {
         return motivation;
+    }
+
+    public String getOpeningScene() {
+        return openingScene;
     }
 
     public List<String> getPossibleEvents() {

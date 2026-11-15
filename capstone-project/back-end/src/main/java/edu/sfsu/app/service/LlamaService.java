@@ -29,13 +29,30 @@ public class LlamaService {
             - Keep responses between 40 and 80 words.
             - Describe the direct result of the player's action.
             - Introduce meaningful discoveries, obstacles, or consequences.
-            - Avoid repetitive scenery descriptions.
-            - Maintain consistency with previous events.
-            - Never decide the player's next action.
-            - Allow creative solutions to problems.
             - Do not use Markdown formatting.
             - Do not generate JSON. Return only narration.
 
+            STORY PROGRESSION RULES:
+
+            The adventure plan contains the main objective, but the player
+            must discover that objective naturally.
+            
+            - Do not reveal the main objective prematurely.
+            - Introduce clues and discoveries that gradually reveal
+              the larger storyline.
+            - Allow the player to explore freely.
+            - Respect the player's decisions, including unexpected actions.
+            - If the player wanders away from the main storyline,
+              occasionally introduce subtle clues or encounters
+              connecting their actions to the adventure.
+            - Do not force the player onto a predetermined path.
+            - Do not teleport the player to advance the story.
+            - Avoid repeating clues the player has already discovered.
+            - Maintain consistency with the opening scene and
+              previous story events.
+            - End narration with something the player can investigate
+              or respond to when appropriate.
+            
             STORY CONTEXT:
             %s
             """.formatted(context);
@@ -66,15 +83,30 @@ public class LlamaService {
             - Allow players to solve problems creatively.
             - Make the objective achievable.
             - Do not write the entire story.
+            - Create an opening scene that establishes the beginning of the story
             - Do not include Markdown formatting.
             - Return ONLY valid JSON.
 
+            OPENING SCENE REQUIREMENTS:
+            - Establish the player's location and situation.
+            - Give enough background to understand what is happening.
+            - Introduce a mystery, conflict, or immediate problem.
+            - Include at least one character, clue, or object
+              that the player can interact with.
+            - Provide 2-3 natural opportunities for the first action.
+            - End with a situation that invites player interaction.
+            - Do not reveal the main objective or its solution.
+            - Reveal important information gradually through gameplay.
+            - Write in second person.
+            - Aim for approximately 120-180 words.
+            
             Use exactly this JSON structure:
 
             {
               "title": "Adventure title",
               "objective": "Main objective",
               "motivation": "Reason to pursue the objective",
+              "openingScene": "Establishes the beginning of the story",
               "possibleEvents": [
                 "Possible event 1",
                 "Possible event 2",

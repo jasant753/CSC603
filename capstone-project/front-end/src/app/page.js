@@ -38,9 +38,7 @@ export default function DashboardPage() {
       setAdventure(data);
       setAction('');
 
-      setStory(
-        'Your adventure begins. What would you like to do?'
-      );
+      setStory(data.openingScene);
 
     } catch (error) {
       console.error('Adventure API error:', error);
@@ -105,16 +103,6 @@ export default function DashboardPage() {
           <h2>
             {adventure ? adventure.title : 'Your Adventure'}
           </h2>
-
-          {adventure && (
-            <div className="adventure-info">
-              <p>
-                <strong>Objective:</strong> {adventure.objective}
-              </p>
-
-              <p>{adventure.motivation}</p>
-            </div>
-          )}
 
           <p>{story}</p>
 

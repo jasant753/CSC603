@@ -49,6 +49,13 @@ public class GameController {
         // 2. Parse the generated JSON
         JsonNode adventure = mapper.readTree(adventureJson);
 
+        String openingScene = adventure.path("openingScene").asText();
+
+        if (openingScene.isBlank()) {
+            throw new IllegalStateException(
+                    "Llama generated an adventure without an opening scene"
+            );
+        }
         // 3. Generate a unique session ID
         String sessionId = UUID.randomUUID().toString();
 
@@ -58,6 +65,7 @@ public class GameController {
                 adventure.path("title").asText(),
                 adventure.path("objective").asText(),
                 adventure.path("motivation").asText(),
+                openingScene,
                 toStringList(adventure.path("possibleEvents")),
                 toStringList(adventure.path("characters")),
                 toStringList(adventure.path("possibleEndings"))
@@ -70,8 +78,7 @@ public class GameController {
         return Map.of(
                 "sessionId", sessionId,
                 "title", session.getTitle(),
-                "objective", session.getObjective(),
-                "motivation", session.getMotivation()
+                "openingScene", session.getOpeningScene()
         );
     }
 
@@ -123,6 +130,10 @@ public class GameController {
                 Do not reveal future events or endings prematurely.
                 
                 """);
+
+        context.append("OPENING SCENE ALREADY SHOWN TO PLAYER:\n")
+                .append(session.getOpeningScene())
+                .append("\n\n");
 
         context.append("Previous story:\n");
 
