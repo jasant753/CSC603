@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 export default function DashboardPage() {
   const [story, setStory] = useState(
@@ -19,7 +19,18 @@ export default function DashboardPage() {
   const latestTurn = history.length - 1;
   const currentEntry = history[viewedTurn];
 
+  // Audio states
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioError, setAudioError] = useState('');
+
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
+  const audioRequestRef = useRef(null);
+
   async function startNewAdventure() {
+    stopNarration();
+
     if (loading) return;
 
     setLoading(true);
@@ -59,6 +70,8 @@ export default function DashboardPage() {
   }
 
   async function submitAction() {
+    stopNarration();
+
     if (!action.trim() || loading || !sessionId) return;
 
     const submittedAction = action.trim();
@@ -147,6 +160,98 @@ export default function DashboardPage() {
     };
   }, [latestTurn]);
 
+  useEffect(() => {
+    stopNarration();
+    setAudioError('');
+
+    return () => {
+      stopNarration();
+    };
+  }, [viewedTurn, sessionId]);
+
+  function stopNarration() {
+    if (audioRequestRef.current) {
+      audioRequestRef.current.abort();
+      audioRequestRef.current = null;
+    }
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+
+    setAudioLoading(false);
+    setIsPlaying(false);
+  }
+
+
+  async function playNarration(text) {
+    if (!text || audioLoading) return;
+
+    stopNarration();
+    setAudioLoading(true);
+    setAudioError('');
+
+    const controller = new AbortController();
+    audioRequestRef.current = controller;
+
+    try {
+      const response = await fetch(
+        'http://localhost:8080/api/tts/generate',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ text }),
+          signal: controller.signal,
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`TTS request failed: ${response.status}`);
+      }
+
+      // Convert the response into browser-playable audio.
+      const audioBlob = await response.blob();
+
+      if (controller.signal.aborted) return;
+
+      const audioUrl = URL.createObjectURL(audioBlob);
+      audioUrlRef.current = audioUrl;
+
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          stopNarration();
+        }
+      };
+
+      setIsPlaying(true);
+      await audio.play();
+
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error('Audio generation error:', error);
+        stopNarration();
+        setAudioError('Unable to play narration.');
+      }
+    } finally {
+      if (audioRequestRef.current === controller) {
+        audioRequestRef.current = null;
+        setAudioLoading(false);
+      }
+    }
+  }
+
+
   return (
     <div className="dashboard">
       <nav className="navbar">
@@ -192,6 +297,34 @@ export default function DashboardPage() {
               <p>{story}</p>
             )}
           </div>
+
+
+          {currentEntry && (
+            <div className="audio-controls">
+
+              <button
+                onClick={() => playNarration(currentEntry.narration)}
+                disabled={audioLoading || isPlaying || loading}
+              >
+                {audioLoading ? 'Generating audio...' : '▶ Listen'}
+              </button>
+
+              <button
+                onClick={stopNarration}
+                disabled={!isPlaying && !audioLoading}
+              >
+                ■ Stop
+              </button>
+
+              {audioError && (
+                <span className="audio-error">
+                  {audioError}
+                </span>
+              )}
+
+            </div>
+          )}
+
 
           {history.length > 0 && (
             <div className="history-controls">

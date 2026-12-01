@@ -300,10 +300,7 @@ Test the API using
 Invoke-RestMethod -Uri "http://localhost:11434/api/tags"
 ```
 
-
-
 ## Daily Setup
-
 
 ### 1. Start Docker Desktop
 
@@ -325,11 +322,67 @@ docker compose ps
 
 The `adventure-mongodb` container should show a status of `Up`.
 
-### 3. Start the Spring Boot Backend
+### 3. Start Ollama
 
-Open a **second PowerShell terminal**.
+Open the **Ollama application** if it is not already running.
 
-Navigate to the backend directory
+Verify that Ollama is running:
+
+```powershell
+Invoke-RestMethod -Uri "http://localhost:11434/api/tags"
+```
+
+The response should include the `llama3.2` model.
+
+If Ollama is not running, open a separate PowerShell terminal and run:
+
+```powershell
+ollama serve
+```
+
+Ollama runs at:
+
+[http://localhost:11434](http://localhost:11434)
+
+The backend will automatically access Llama 3.2 through the local API.
+
+**Keep Ollama running while developing.**
+
+### 4. Start Piper TTS
+
+Open a **new PowerShell terminal**.
+
+Navigate to the TTS directory:
+
+```powershell
+cd C:\path\to\capstone-project\tts
+```
+
+Start the Piper HTTP server:
+
+```powershell
+.\.venv\Scripts\python.exe -m piper.http_server -m en_US-danny-low --data-dir voices --host 127.0.0.1 --port 5000
+```
+
+Wait for the server to start successfully.
+
+Piper runs at:
+
+[http://localhost:5000](http://localhost:5000)
+
+The backend will automatically access Piper when generating narration audio.
+
+**Keep this terminal open while developing.**
+
+### 5. Start the Spring Boot Backend
+
+Open a **new PowerShell terminal**.
+
+Navigate to the backend directory:
+
+```powershell
+cd C:\path\to\capstone-project\back-end
+```
 
 Set the MongoDB connection string using the credentials from your local `.env` file:
 
@@ -349,13 +402,13 @@ Wait for the application to start successfully.
 
 The backend runs at:
 
-http://localhost:8080
+[http://localhost:8080](http://localhost:8080)
 
 **Keep this terminal open while developing.**
 
-### 4. Start the Next.js Frontend
+### 6. Start the Next.js Frontend
 
-Open a **third PowerShell terminal**.
+Open a **new PowerShell terminal**.
 
 Navigate to the frontend directory:
 
@@ -373,14 +426,20 @@ Wait until Next.js displays `Ready`.
 
 The frontend runs at:
 
-http://localhost:3000
+[http://localhost:3000](http://localhost:3000)
 
 **Keep this terminal open while developing.**
 
+
 ### Quick Reference
 
-| Service     | Start Command          | Port  |
-|-------------|------------------------|-------|
+| Service     | Start Command | Port |
+|-------------|---------------|------|
 | MongoDB     | `docker compose up -d` | 27017 |
-| Spring Boot | `mvn spring-boot:run`  | 8080  |
-| Next.js     | `npm run dev`          | 3000  |
+| Ollama      | `ollama serve` | 11434 |
+| Piper TTS   | `.\.venv\Scripts\python.exe -m piper.http_server -m en_US-danny-low --data-dir voices --host 127.0.0.1 --port 5000` | 5000 |
+| Spring Boot | `mvn spring-boot:run` | 8080 |
+| Next.js     | `npm run dev` | 3000 |
+
+**Note:** Only run `ollama serve` if Ollama is not already running. Run the Piper TTS command from the `tts` directory.
+
