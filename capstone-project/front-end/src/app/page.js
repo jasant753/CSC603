@@ -24,14 +24,22 @@ export default function DashboardPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioError, setAudioError] = useState('');
 
+  // Image generation states
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const [generatedImages, setGeneratedImages] = useState({});
+
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
   const audioRequestRef = useRef(null);
 
+  const imageUrlsRef = useRef([]);
+  const imageRequestRef = useRef(null);
+
   async function startNewAdventure() {
     stopNarration();
 
-    if (loading) return;
+    if (loading || imageLoading) return;
 
     setLoading(true);
 
@@ -46,6 +54,8 @@ export default function DashboardPage() {
       }
 
       const data = await response.json();
+
+      clearGeneratedImages();
 
       setSessionId(data.sessionId);
       setAdventure(data);
@@ -169,6 +179,22 @@ export default function DashboardPage() {
     };
   }, [viewedTurn, sessionId]);
 
+  // Clean up image requests and URLs when leaving the page.
+  useEffect(() => {
+    return () => {
+      if (imageRequestRef.current) {
+        imageRequestRef.current.abort();
+        imageRequestRef.current = null;
+      }
+
+      imageUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+
+      imageUrlsRef.current = [];
+    };
+  }, []);
+
   function stopNarration() {
     if (audioRequestRef.current) {
       audioRequestRef.current.abort();
@@ -252,6 +278,72 @@ export default function DashboardPage() {
   }
 
 
+  function clearGeneratedImages() {
+    // Release generated image URLs from browser memory.
+    imageUrlsRef.current.forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+
+    imageUrlsRef.current = [];
+    setGeneratedImages({});
+    setImageError('');
+  }
+
+
+  async function generateImage(text, turn) {
+    if (!text || imageLoading) return;
+
+    setImageLoading(true);
+    setImageError('');
+
+    const controller = new AbortController();
+    imageRequestRef.current = controller;
+
+    try {
+      const response = await fetch(
+        'http://localhost:8080/api/image/generate',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ text }),
+          signal: controller.signal,
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Image request failed: ${response.status}`);
+      }
+
+      // Convert the response into a displayable image.
+      const imageBlob = await response.blob();
+
+      if (controller.signal.aborted) return;
+
+      const imageUrl = URL.createObjectURL(imageBlob);
+      imageUrlsRef.current.push(imageUrl);
+
+      // Associate the generated image with its adventure and turn.
+      setGeneratedImages((previous) => ({
+        ...previous,
+        [`${sessionId}-${turn}`]: imageUrl,
+      }));
+
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error('Image generation error:', error);
+        setImageError('Unable to generate image.');
+      }
+    } finally {
+      if (imageRequestRef.current === controller) {
+        imageRequestRef.current = null;
+        setImageLoading(false);
+      }
+    }
+  }
+
+
   return (
     <div className="dashboard">
       <nav className="navbar">
@@ -260,7 +352,7 @@ export default function DashboardPage() {
         <button
           className="new-adventure-button"
           onClick={startNewAdventure}
-          disabled={loading}
+          disabled={loading || imageLoading}
         >
           {loading && !sessionId
             ? 'Generating...'
@@ -322,6 +414,38 @@ export default function DashboardPage() {
                 </span>
               )}
 
+            </div>
+          )}
+
+
+          {currentEntry && (
+            <div className="image-controls">
+              <button
+                onClick={() =>
+                  generateImage(currentEntry.narration, viewedTurn)
+                }
+                disabled={
+                  imageLoading ||
+                  loading ||
+                  !!generatedImages[`${sessionId}-${viewedTurn}`]
+                }
+              >
+                {imageLoading ? 'Generating image...' : 'Generate Image'}
+              </button>
+
+              {imageError && (
+                <span className="image-error">
+                  {imageError}
+                </span>
+              )}
+
+              {generatedImages[`${sessionId}-${viewedTurn}`] && (
+                <img
+                  className="scene-image"
+                  src={generatedImages[`${sessionId}-${viewedTurn}`]}
+                  alt="Generated illustration of the current scene"
+                />
+              )}
             </div>
           )}
 
