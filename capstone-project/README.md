@@ -300,6 +300,38 @@ Test the API using
 Invoke-RestMethod -Uri "http://localhost:11434/api/tags"
 ```
 
+### 8. ComfyUI local API setup
+
+Download and install ComfyUI for your operating system:
+
+https://www.comfy.org/download
+
+Download the Stable Diffusion 1.5 checkpoint:
+
+[v1-5-pruned-emaonly-fp16.safetensors](https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/blob/main/v1-5-pruned-emaonly-fp16.safetensors)
+
+Place the downloaded file in the ComfyUI `models/checkpoints` directory.
+
+The model is approximately 2.13 GB and does not need to be added to the GitHub repository.
+
+Start ComfyUI and verify that its local API is running at:
+
+http://127.0.0.1:8188
+
+Test the API using PowerShell:
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8188/system_stats"
+```
+
+Or, on macOS:
+
+```bash
+curl http://127.0.0.1:8188/system_stats
+```
+
+The image generation workflow is already included in the backend resources as `storybook_sd15_api.json`. There is no need to manually recreate the workflow in ComfyUI.
+
 ## Daily Setup
 
 ### 1. Start Docker Desktop
@@ -430,6 +462,28 @@ The frontend runs at:
 
 **Keep this terminal open while developing.**
 
+### 7. Start ComfyUI
+
+Open the **ComfyUI application** and ensure that the local server is running.
+
+ComfyUI runs at:
+
+http://127.0.0.1:8188
+
+The backend will automatically access ComfyUI when generating scene illustrations.
+
+**Keep ComfyUI running while using image generation.**
+
+To generate an illustration, click the **Generate Image** button after starting an adventure or submitting a player action.
+
+Images are associated with their respective story turns and remain available when navigating between turns during the current adventure.
+
+Image generation took approximately 20 seconds per image in subsequent tests on an Apple Silicon Mac with 16 GB of memory. Generation times may vary depending on hardware.
+
+Images are currently stored temporarily in browser memory for display and are not persisted in MongoDB.
+
+ComfyUI is optional for normal text-based gameplay, but must be running to generate images.
+
 
 ### Quick Reference
 
@@ -440,6 +494,7 @@ The frontend runs at:
 | Piper TTS   | `.\.venv\Scripts\python.exe -m piper.http_server -m en_US-danny-low --data-dir voices --host 127.0.0.1 --port 5000` | 5000 |
 | Spring Boot | `mvn spring-boot:run` | 8080 |
 | Next.js     | `npm run dev` | 3000 |
+| ComfyUI | Open ComfyUI application | 8188 |
 
 **Note:** Only run `ollama serve` if Ollama is not already running. Run the Piper TTS command from the `tts` directory.
 
