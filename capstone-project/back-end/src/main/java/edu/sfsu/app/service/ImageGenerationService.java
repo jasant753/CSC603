@@ -28,10 +28,14 @@ public class ImageGenerationService {
     private String comfyuiUrl;
 
     private static final String IMAGE_STYLE =
-            ", vintage storybook illustration, delicate brown ink outlines "
-            + "on pale yellow parchment paper, hand-drawn pen sketch, "
-            + "light hatching, simple background, balanced composition, "
-            + "sepia monochrome.";
+            ", classic fantasy book illustration, Tolkien-inspired pen and ink drawing, "
+                    + "fine precise black ink lines, clean delicate contours, "
+                    + "stylized angular forms, controlled parallel hatching, "
+                    + "minimal shading, generous negative space, "
+                    + "balanced composition, solid pale warm ivory background (#F3EDDF), "
+                    + "uniform cream-colored paper, flat background color, "
+                    + "monochrome line art, traditional book illustration.";
+
 
     public ImageGenerationService(ObjectMapper mapper) {
         this.mapper = mapper;

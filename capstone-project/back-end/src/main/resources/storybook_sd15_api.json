@@ -1,3 +1,4 @@
+
 {
   "1": {
     "inputs": {
@@ -10,7 +11,7 @@
   },
   "2": {
     "inputs": {
-      "text": "Photorealistic, vibrant colors, 3D render, heavy shading, thick black lines, dark background, excessive detail, blank image, text, watermark.",
+      "text": "photorealistic, realistic rendering, 3D render, digital painting, oil painting, watercolor, anime, cartoon, thick outlines, rough sketch, messy linework, heavy shading, gradients, heavy paper texture, stained parchment, grunge, blurry, oversaturated, vibrant colors, dark background, excessive detail, blank image, text, lettering, watermark, signature",
       "clip": [
         "1",
         1
@@ -18,12 +19,12 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Prompt)"
+      "title": "CLIP Text Encode (Negative Prompt)"
     }
   },
   "3": {
     "inputs": {
-      "text": "A cloaked traveler standing before the entrance to a mysterious forest, tall trees and a winding path, vintage storybook illustration, delicate brown ink outlines on pale yellow parchment paper, hand-drawn pen sketch, light hatching, simple background, balanced composition, sepia monochrome.",
+      "text": "A cloaked traveler standing before the entrance to a mysterious forest, tall trees and a winding path, classic fantasy book illustration, Tolkien-inspired pen and ink drawing, fine precise black ink lines, clean delicate contours, stylized angular forms, controlled parallel hatching, minimal shading, generous negative space, balanced composition, plain warm ivory paper, monochrome line art, traditional book illustration.",
       "clip": [
         "1",
         1
@@ -31,7 +32,7 @@
     },
     "class_type": "CLIPTextEncode",
     "_meta": {
-      "title": "CLIP Text Encode (Prompt)"
+      "title": "CLIP Text Encode (Positive Prompt)"
     }
   },
   "4": {

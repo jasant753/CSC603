@@ -28,6 +28,15 @@ export default function DashboardPage() {
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState('');
   const [generatedImages, setGeneratedImages] = useState({});
+  const [imageWindow, setImageWindow] = useState(null);
+  const currentImageKey = `${sessionId}-${viewedTurn}`;
+  const currentImage = generatedImages[currentImageKey];
+  const activeSceneRef = useRef(currentImageKey);
+  useEffect(() => {
+    activeSceneRef.current = currentImageKey;
+    setImageWindow((previous) => previous?.key === currentImageKey ? previous : null);
+    setImageError('');
+  }, [currentImageKey]);
 
   const audioRef = useRef(null);
   const audioUrlRef = useRef(null);
@@ -151,6 +160,11 @@ export default function DashboardPage() {
         event.altKey ||
         event.metaKey
       ) {
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        setImageWindow(null);
         return;
       }
 
@@ -286,12 +300,19 @@ export default function DashboardPage() {
 
     imageUrlsRef.current = [];
     setGeneratedImages({});
+    setImageWindow(null);
     setImageError('');
   }
 
 
   async function generateImage(text, turn) {
-    if (!text || imageLoading) return;
+    if (!text || imageLoading || imageRequestRef.current) return;
+
+    const key = `${sessionId}-${turn}`;
+    if (generatedImages[key]) {
+      setImageWindow({ key, turn, minimized: false });
+      return;
+    }
 
     setImageLoading(true);
     setImageError('');
@@ -327,13 +348,17 @@ export default function DashboardPage() {
       // Associate the generated image with its adventure and turn.
       setGeneratedImages((previous) => ({
         ...previous,
-        [`${sessionId}-${turn}`]: imageUrl,
+        [key]: imageUrl,
       }));
+
+      if (activeSceneRef.current === key) {
+        setImageWindow({ key, turn, minimized: false });
+      }
 
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error('Image generation error:', error);
-        setImageError('Unable to generate image.');
+        if (activeSceneRef.current === key) setImageError('Unable to generate image.');
       }
     } finally {
       if (imageRequestRef.current === controller) {
@@ -421,16 +446,10 @@ export default function DashboardPage() {
           {currentEntry && (
             <div className="image-controls">
               <button
-                onClick={() =>
-                  generateImage(currentEntry.narration, viewedTurn)
-                }
-                disabled={
-                  imageLoading ||
-                  loading ||
-                  !!generatedImages[`${sessionId}-${viewedTurn}`]
-                }
+                onClick={() => generateImage(currentEntry.narration, viewedTurn)}
+                disabled={!currentImage && (imageLoading || loading)}
               >
-                {imageLoading ? 'Generating image...' : 'Generate Image'}
+                {currentImage ? 'View Image' : imageLoading ? 'Generating image...' : 'Generate Image'}
               </button>
 
               {imageError && (
@@ -439,13 +458,6 @@ export default function DashboardPage() {
                 </span>
               )}
 
-              {generatedImages[`${sessionId}-${viewedTurn}`] && (
-                <img
-                  className="scene-image"
-                  src={generatedImages[`${sessionId}-${viewedTurn}`]}
-                  alt="Generated illustration of the current scene"
-                />
-              )}
             </div>
           )}
 
@@ -495,6 +507,29 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+      {imageWindow && imageWindow.key === currentImageKey && generatedImages[imageWindow.key] && (
+        <section className={`illustration-window${imageWindow.minimized ? ' is-minimized' : ''}`} aria-label={`Scene illustration, turn ${imageWindow.turn}`}>
+          <div className="illustration-titlebar">
+            <span>Scene Illustration — Turn {imageWindow.turn}</span>
+            <div className="illustration-window-actions">
+              <button
+                type="button"
+                aria-label={imageWindow.minimized ? 'Restore illustration' : 'Minimize illustration'}
+                aria-expanded={!imageWindow.minimized}
+                onClick={() => setImageWindow((previous) => previous ? { ...previous, minimized: !previous.minimized } : null)}
+              >
+                {imageWindow.minimized ? '□' : '−'}
+              </button>
+              <button type="button" aria-label="Close illustration" onClick={() => setImageWindow(null)}>×</button>
+            </div>
+          </div>
+          {!imageWindow.minimized && (
+            <div className="illustration-body">
+              <img className="scene-image" src={generatedImages[imageWindow.key]} alt={`Generated illustration for turn ${imageWindow.turn}`} />
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -91,7 +91,7 @@ public class LlamaService {
             - Establish the player's location and situation.
             - Give enough background to understand what is happening.
             - Introduce a mystery, conflict, or immediate problem.
-            - Include at least one character, clue, or object
+            - Include one or more characters, clues, or objects
               that the player can interact with.
             - Provide 2-3 natural opportunities for the first action.
             - End with a situation that invites player interaction.
