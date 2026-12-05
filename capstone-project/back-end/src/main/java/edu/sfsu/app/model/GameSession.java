@@ -11,13 +11,20 @@ public class GameSession {
     @Id
     private String sessionId;
 
+    // The planned story, created once when the adventure starts
     private String title;
     private String objective;
     private String motivation;
     private String openingScene;
-    private List<String> possibleEvents;
-    private List<String> characters;
-    private List<String> possibleEndings;
+    private List<StoryBeat> beats;
+    private String successEnding;
+    private String failureCondition;
+    private String failureEnding;
+
+    // Where the player currently is in the plan
+    private int currentBeat;
+    private int turnsOnBeat;
+    private GameStatus status;
 
     public GameSession() {
     }
@@ -28,18 +35,23 @@ public class GameSession {
             String objective,
             String motivation,
             String openingScene,
-            List<String> possibleEvents,
-            List<String> characters,
-            List<String> possibleEndings) {
+            List<StoryBeat> beats,
+            String successEnding,
+            String failureCondition,
+            String failureEnding) {
 
         this.sessionId = sessionId;
         this.title = title;
         this.objective = objective;
         this.motivation = motivation;
         this.openingScene = openingScene;
-        this.possibleEvents = possibleEvents;
-        this.characters = characters;
-        this.possibleEndings = possibleEndings;
+        this.beats = beats;
+        this.successEnding = successEnding;
+        this.failureCondition = failureCondition;
+        this.failureEnding = failureEnding;
+        this.currentBeat = 0;
+        this.turnsOnBeat = 0;
+        this.status = GameStatus.ACTIVE;
     }
 
     public String getSessionId() {
@@ -62,15 +74,58 @@ public class GameSession {
         return openingScene;
     }
 
-    public List<String> getPossibleEvents() {
-        return possibleEvents;
+    public List<StoryBeat> getBeats() {
+        return beats;
     }
 
-    public List<String> getCharacters() {
-        return characters;
+    public String getSuccessEnding() {
+        return successEnding;
     }
 
-    public List<String> getPossibleEndings() {
-        return possibleEndings;
+    public String getFailureCondition() {
+        return failureCondition;
+    }
+
+    public String getFailureEnding() {
+        return failureEnding;
+    }
+
+    public int getCurrentBeat() {
+        return currentBeat;
+    }
+
+    public int getTurnsOnBeat() {
+        return turnsOnBeat;
+    }
+
+    public GameStatus getStatus() {
+        return status;
+    }
+
+    public void setOpeningScene(String openingScene) {
+        this.openingScene = openingScene;
+    }
+
+    public void setCurrentBeat(int currentBeat) {
+        this.currentBeat = currentBeat;
+    }
+
+    public void setTurnsOnBeat(int turnsOnBeat) {
+        this.turnsOnBeat = turnsOnBeat;
+    }
+
+    public void setStatus(GameStatus status) {
+        this.status = status;
+    }
+
+    public StoryBeat currentBeatOrNull() {
+        if (beats == null || currentBeat >= beats.size()) {
+            return null;
+        }
+        return beats.get(currentBeat);
+    }
+
+    public boolean isLastBeat() {
+        return beats != null && currentBeat == beats.size() - 1;
     }
 }
