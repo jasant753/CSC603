@@ -407,6 +407,16 @@ button {
     transition: none !important;
   }
 }
+/* Shown under the final narration when the adventure ends */
+
+.game-over-banner {
+  margin-top: 24px;
+  text-align: center;
+  font-weight: bold;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
 
 /* Narration audio controls */
 .audio-controls {

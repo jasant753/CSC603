@@ -12,6 +12,12 @@ export default function DashboardPage() {
   const [sessionId, setSessionId] = useState(null);
   const [adventure, setAdventure] = useState(null);
 
+  // Story progress: ACTIVE, WON, or LOST, plus the current chapter.
+  const [status, setStatus] = useState('ACTIVE');
+  const [chapter, setChapter] = useState(0);
+  const [totalChapters, setTotalChapters] = useState(0);
+  const gameOver = status !== 'ACTIVE';
+
   // Store narration history for the current adventure.
   const [history, setHistory] = useState([]);
   const [viewedTurn, setViewedTurn] = useState(0);
@@ -70,6 +76,9 @@ export default function DashboardPage() {
       setAdventure(data);
       setAction('');
       setStory(data.openingScene);
+      setStatus(data.status);
+      setChapter(data.chapter);
+      setTotalChapters(data.totalChapters);
 
       // Opening scene is Turn 0.
       setHistory([
@@ -91,7 +100,7 @@ export default function DashboardPage() {
   async function submitAction() {
     stopNarration();
 
-    if (!action.trim() || loading || !sessionId) return;
+    if (!action.trim() || loading || !sessionId || gameOver) return;
 
     const submittedAction = action.trim();
     setLoading(true);
@@ -131,6 +140,9 @@ export default function DashboardPage() {
 
       setViewedTurn(nextTurn);
       setStory(data.narration);
+      setStatus(data.status);
+      setChapter(data.chapter);
+      setTotalChapters(data.totalChapters);
       setAction('');
     } catch (error) {
       console.error('Game API error:', error);
@@ -394,7 +406,7 @@ export default function DashboardPage() {
 
             {history.length > 0 && (
               <span className="turn-number">
-                Turn {viewedTurn}
+                Chapter {chapter} of {totalChapters} · Turn {viewedTurn}
               </span>
             )}
           </div>
@@ -409,6 +421,12 @@ export default function DashboardPage() {
                 )}
 
                 <p>{currentEntry.narration}</p>
+
+                {gameOver && viewedTurn === latestTurn && (
+                  <p className="game-over-banner">
+                    {status === 'WON' ? '~ The End ~' : '~ Game Over ~'}
+                  </p>
+                )}
               </>
             ) : (
               <p>{story}</p>
@@ -494,13 +512,19 @@ export default function DashboardPage() {
                   submitAction();
                 }
               }}
-              placeholder="What would you like to do?"
-              disabled={loading || !sessionId}
+              placeholder={
+                gameOver
+                  ? 'Adventure over. Start a new adventure.'
+                  : 'What would you like to do?'
+              }
+              disabled={loading || !sessionId || gameOver}
             />
 
             <button
               onClick={submitAction}
-              disabled={loading || !sessionId || !action.trim()}
+              disabled={
+                loading || !sessionId || gameOver || !action.trim()
+              }
             >
               {loading ? 'Thinking...' : 'Submit'}
             </button>
