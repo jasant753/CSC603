@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 
 export default function DashboardPage() {
   const [story, setStory] = useState(
@@ -25,8 +25,36 @@ export default function DashboardPage() {
   const latestTurn = history.length - 1;
   const currentEntry = history[viewedTurn];
 
+  // Audio states
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [audioError, setAudioError] = useState('');
+
+  // Image generation states
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState('');
+  const [generatedImages, setGeneratedImages] = useState({});
+  const [imageWindow, setImageWindow] = useState(null);
+  const currentImageKey = `${sessionId}-${viewedTurn}`;
+  const currentImage = generatedImages[currentImageKey];
+  const activeSceneRef = useRef(currentImageKey);
+  useEffect(() => {
+    activeSceneRef.current = currentImageKey;
+    setImageWindow((previous) => previous?.key === currentImageKey ? previous : null);
+    setImageError('');
+  }, [currentImageKey]);
+
+  const audioRef = useRef(null);
+  const audioUrlRef = useRef(null);
+  const audioRequestRef = useRef(null);
+
+  const imageUrlsRef = useRef([]);
+  const imageRequestRef = useRef(null);
+
   async function startNewAdventure() {
-    if (loading) return;
+    stopNarration();
+
+    if (loading || imageLoading) return;
 
     setLoading(true);
 
@@ -41,6 +69,8 @@ export default function DashboardPage() {
       }
 
       const data = await response.json();
+
+      clearGeneratedImages();
 
       setSessionId(data.sessionId);
       setAdventure(data);
@@ -68,6 +98,8 @@ export default function DashboardPage() {
   }
 
   async function submitAction() {
+    stopNarration();
+
     if (!action.trim() || loading || !sessionId || gameOver) return;
 
     const submittedAction = action.trim();
@@ -143,6 +175,11 @@ export default function DashboardPage() {
         return;
       }
 
+      if (event.key === 'Escape') {
+        setImageWindow(null);
+        return;
+      }
+
       if (event.key === 'ArrowUp') {
         event.preventDefault();
         previousTurn();
@@ -159,6 +196,191 @@ export default function DashboardPage() {
     };
   }, [latestTurn]);
 
+  useEffect(() => {
+    stopNarration();
+    setAudioError('');
+
+    return () => {
+      stopNarration();
+    };
+  }, [viewedTurn, sessionId]);
+
+  // Clean up image requests and URLs when leaving the page.
+  useEffect(() => {
+    return () => {
+      if (imageRequestRef.current) {
+        imageRequestRef.current.abort();
+        imageRequestRef.current = null;
+      }
+
+      imageUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+
+      imageUrlsRef.current = [];
+    };
+  }, []);
+
+  function stopNarration() {
+    if (audioRequestRef.current) {
+      audioRequestRef.current.abort();
+      audioRequestRef.current = null;
+    }
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+
+    setAudioLoading(false);
+    setIsPlaying(false);
+  }
+
+
+  async function playNarration(text) {
+    if (!text || audioLoading) return;
+
+    stopNarration();
+    setAudioLoading(true);
+    setAudioError('');
+
+    const controller = new AbortController();
+    audioRequestRef.current = controller;
+
+    try {
+      const response = await fetch(
+        'http://localhost:8080/api/tts/generate',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ text }),
+          signal: controller.signal,
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`TTS request failed: ${response.status}`);
+      }
+
+      // Convert the response into browser-playable audio.
+      const audioBlob = await response.blob();
+
+      if (controller.signal.aborted) return;
+
+      const audioUrl = URL.createObjectURL(audioBlob);
+      audioUrlRef.current = audioUrl;
+
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+
+      audio.onended = () => {
+        if (audioRef.current === audio) {
+          stopNarration();
+        }
+      };
+
+      setIsPlaying(true);
+      await audio.play();
+
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error('Audio generation error:', error);
+        stopNarration();
+        setAudioError('Unable to play narration.');
+      }
+    } finally {
+      if (audioRequestRef.current === controller) {
+        audioRequestRef.current = null;
+        setAudioLoading(false);
+      }
+    }
+  }
+
+
+  function clearGeneratedImages() {
+    // Release generated image URLs from browser memory.
+    imageUrlsRef.current.forEach((url) => {
+      URL.revokeObjectURL(url);
+    });
+
+    imageUrlsRef.current = [];
+    setGeneratedImages({});
+    setImageWindow(null);
+    setImageError('');
+  }
+
+
+  async function generateImage(text, turn) {
+    if (!text || imageLoading || imageRequestRef.current) return;
+
+    const key = `${sessionId}-${turn}`;
+    if (generatedImages[key]) {
+      setImageWindow({ key, turn, minimized: false });
+      return;
+    }
+
+    setImageLoading(true);
+    setImageError('');
+
+    const controller = new AbortController();
+    imageRequestRef.current = controller;
+
+    try {
+      const response = await fetch(
+        'http://localhost:8080/api/image/generate',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ text }),
+          signal: controller.signal,
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`Image request failed: ${response.status}`);
+      }
+
+      // Convert the response into a displayable image.
+      const imageBlob = await response.blob();
+
+      if (controller.signal.aborted) return;
+
+      const imageUrl = URL.createObjectURL(imageBlob);
+      imageUrlsRef.current.push(imageUrl);
+
+      // Associate the generated image with its adventure and turn.
+      setGeneratedImages((previous) => ({
+        ...previous,
+        [key]: imageUrl,
+      }));
+
+      if (activeSceneRef.current === key) {
+        setImageWindow({ key, turn, minimized: false });
+      }
+
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        console.error('Image generation error:', error);
+        if (activeSceneRef.current === key) setImageError('Unable to generate image.');
+      }
+    } finally {
+      if (imageRequestRef.current === controller) {
+        imageRequestRef.current = null;
+        setImageLoading(false);
+      }
+    }
+  }
+
+
   return (
     <div className="dashboard">
       <nav className="navbar">
@@ -167,7 +389,7 @@ export default function DashboardPage() {
         <button
           className="new-adventure-button"
           onClick={startNewAdventure}
-          disabled={loading}
+          disabled={loading || imageLoading}
         >
           {loading && !sessionId
             ? 'Generating...'
@@ -210,6 +432,53 @@ export default function DashboardPage() {
               <p>{story}</p>
             )}
           </div>
+
+
+          {currentEntry && (
+            <div className="audio-controls">
+
+              <button
+                onClick={() => playNarration(currentEntry.narration)}
+                disabled={audioLoading || isPlaying || loading}
+              >
+                {audioLoading ? 'Generating audio...' : '▶ Listen'}
+              </button>
+
+              <button
+                onClick={stopNarration}
+                disabled={!isPlaying && !audioLoading}
+              >
+                ■ Stop
+              </button>
+
+              {audioError && (
+                <span className="audio-error">
+                  {audioError}
+                </span>
+              )}
+
+            </div>
+          )}
+
+
+          {currentEntry && (
+            <div className="image-controls">
+              <button
+                onClick={() => generateImage(currentEntry.narration, viewedTurn)}
+                disabled={!currentImage && (imageLoading || loading)}
+              >
+                {currentImage ? 'View Image' : imageLoading ? 'Generating image...' : 'Generate Image'}
+              </button>
+
+              {imageError && (
+                <span className="image-error">
+                  {imageError}
+                </span>
+              )}
+
+            </div>
+          )}
+
 
           {history.length > 0 && (
             <div className="history-controls">
@@ -262,6 +531,29 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+      {imageWindow && imageWindow.key === currentImageKey && generatedImages[imageWindow.key] && (
+        <section className={`illustration-window${imageWindow.minimized ? ' is-minimized' : ''}`} aria-label={`Scene illustration, turn ${imageWindow.turn}`}>
+          <div className="illustration-titlebar">
+            <span>Scene Illustration — Turn {imageWindow.turn}</span>
+            <div className="illustration-window-actions">
+              <button
+                type="button"
+                aria-label={imageWindow.minimized ? 'Restore illustration' : 'Minimize illustration'}
+                aria-expanded={!imageWindow.minimized}
+                onClick={() => setImageWindow((previous) => previous ? { ...previous, minimized: !previous.minimized } : null)}
+              >
+                {imageWindow.minimized ? '□' : '−'}
+              </button>
+              <button type="button" aria-label="Close illustration" onClick={() => setImageWindow(null)}>×</button>
+            </div>
+          </div>
+          {!imageWindow.minimized && (
+            <div className="illustration-body">
+              <img className="scene-image" src={generatedImages[imageWindow.key]} alt={`Generated illustration for turn ${imageWindow.turn}`} />
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -417,3 +417,150 @@ button {
   text-transform: uppercase;
   color: var(--accent);
 }
+
+/* Narration audio controls */
+.audio-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.audio-controls button {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.audio-controls button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.audio-controls button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.audio-error {
+  color: var(--error);
+  font-size: 12px;
+}
+
+/* Image generation controls */
+.image-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.image-controls button {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.image-controls button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--paper);
+}
+
+.image-controls button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.image-error {
+  color: var(--error);
+  font-size: 12px;
+}
+
+/* Floating scene illustration */
+.illustration-window {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 100;
+  width: min(560px, calc(100vw - 48px));
+  background: var(--paper);
+  border: 1px solid var(--accent);
+  box-shadow: 0 8px 32px rgba(48, 43, 36, 0.24);
+}
+
+.illustration-window.is-minimized {
+  top: auto;
+  bottom: 24px;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 48px));
+}
+
+.illustration-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.illustration-window-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.illustration-window-actions button {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--paper);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.illustration-window-actions button:hover,
+.illustration-window-actions button:focus-visible {
+  border-color: var(--paper);
+}
+
+.illustration-body {
+  padding: 12px;
+  max-height: 70dvh;
+  overflow: auto;
+}
+
+.scene-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 65dvh;
+  object-fit: contain;
+}
+
+@media (max-width: 600px) {
+  .illustration-window {
+    width: calc(100vw - 24px);
+  }
+
+  .illustration-window.is-minimized {
+    bottom: 12px;
+    width: calc(100vw - 24px);
+  }
+}
