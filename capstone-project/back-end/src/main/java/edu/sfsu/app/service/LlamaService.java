@@ -10,7 +10,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 // Holds every prompt sent to Llama. The prompts are kept short and
 // direct because llama3.2 (3B) follows simple instructions best.
@@ -28,8 +30,37 @@ public class LlamaService {
     private static final int NARRATION_TOKENS = 200;
     private static final int OPENING_TOKENS = 260;
 
+    // The small model drifts back to the same forest story when asked
+    // to be original, so the setting and tone are chosen here instead.
+    private static final List<String> SETTINGS = List.of(
+            "a mysterious forest",
+            "a desert caravan crossing endless dunes",
+            "a half-sunken city in a flooded marsh",
+            "a monastery high in snowy mountains",
+            "a haunted lighthouse on a stormy coast",
+            "a floating market of boats on a wide river",
+            "a frozen harbor town trapped in winter",
+            "an abandoned mine beneath a mining village",
+            "a sky island connected by rope bridges",
+            "a traveling circus camped outside a small town",
+            "a crumbling castle on a misty lake",
+            "a volcanic island with a smoking peak");
+
+    private static final List<String> TONES = List.of(
+            "mystery", "rescue", "escape", "treasure-hunting",
+            "lighthearted", "eerie", "heroic");
+
+    // Names the model reuses across almost every story
+    private static final List<String> OVERUSED_NAMES = List.of(
+            "Thorne", "Eira", "Elara", "Kael", "Lyra", "Aria", "Raven");
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newHttpClient();
+
+    private static String pick(List<String> options) {
+        return options.get(
+                ThreadLocalRandom.current().nextInt(options.size()));
+    }
 
     // Step 1 of a new game: plan the whole story as ordered beats
     public String generatePlan() throws Exception {
@@ -37,7 +68,8 @@ public class LlamaService {
         String prompt = """
             You design short adventure stories for a text game.
 
-            Invent a NEW adventure that begins in a mysterious forest.
+            Invent a NEW %s adventure set in %s.
+            The whole story takes place in or around this setting.
             The story has exactly 4 beats. Each beat is one step toward
             the objective. Finishing beat 4 wins the game.
 
@@ -58,6 +90,8 @@ public class LlamaService {
               and a personality. attitudeToPlayer is how they first feel
               about the player in one or two words (friendly, wary,
               hostile, curious). Use these characters in the beats.
+            - Give characters fresh names that fit the setting. Do not
+              use these overused names: %s.
             - failureCondition is one clearly reckless choice that would
               end the adventure badly, such as attacking an ally or
               destroying something important. It must be completely
@@ -83,7 +117,9 @@ public class LlamaService {
               "failureCondition": "The reckless choice that loses the game",
               "failureEnding": "How the story ends if the player loses"
             }
-            """;
+            """.formatted(
+                pick(TONES), pick(SETTINGS),
+                String.join(", ", OVERUSED_NAMES));
 
         return generate(prompt, true, 0.9);
     }
