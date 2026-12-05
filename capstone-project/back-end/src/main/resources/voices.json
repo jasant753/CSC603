@@ -1,0 +1,49 @@
+{
+  "NARRATOR": {
+    "model": "en_US-danny-low",
+    "speaker": null,
+    "description": "Dedicated narrator. Used exclusively for story narration."
+  },
+  "ALBA": {
+    "model": "en_GB-alba-medium",
+    "speaker": null,
+    "description": "Adult female. Motherly, intelligent, caring.",
+    "roles": "Mentors, teachers, mothers."
+  },
+  "ALAN": {
+    "model": "en_GB-alan-medium",
+    "speaker": null,
+    "description": "Adult male. Mature, stern, experienced.",
+    "roles": "Wizards, mentors, elders."
+  },
+  "ARU": {
+    "model": "en_GB-aru-medium",
+    "speaker": "03",
+    "description": "Young male. Energetic, naive, adventurous.",
+    "roles": "Apprentices, young adventurers, children."
+  },
+  "CORI": {
+    "model": "en_GB-cori-medium",
+    "speaker": null,
+    "description": "Young female. Gentle, elegant, mysterious.",
+    "roles": "Elves, mysterious women, healers."
+  },
+  "PRUDENCE": {
+    "model": "en_GB-semaine-medium",
+    "speaker": "prudence",
+    "description": "Adult female. Whimsical, upbeat, eccentric.",
+    "roles": "Fairies, eccentric characters, troublemakers."
+  },
+  "VCTK": {
+    "model": "en_GB-vctk-medium",
+    "speaker": "p239",
+    "description": "Young female or male. Studious, reserved, bored.",
+    "roles": "Students, younger magic users, reluctant adventurers."
+  },
+  "NORTHERN_MALE": {
+    "model": "en_GB-northern_english_male-medium",
+    "speaker": null,
+    "description": "Adult male. Friendly, helpful, easygoing.",
+    "roles": "Villagers, tradesmen, warriors."
+  }
+}

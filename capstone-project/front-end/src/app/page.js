@@ -86,6 +86,7 @@ export default function DashboardPage() {
           turn: 0,
           playerAction: null,
           narration: data.openingScene,
+          segments: data.segments,
         },
       ]);
       setViewedTurn(0);
@@ -135,6 +136,7 @@ export default function DashboardPage() {
           turn: nextTurn,
           playerAction: submittedAction,
           narration: data.narration,
+          segments: data.segments,
         },
       ]);
 
@@ -242,64 +244,60 @@ export default function DashboardPage() {
   }
 
 
-  async function playNarration(text) {
-    if (!text || audioLoading) return;
-
+  async function playNarration(entry) {
+    if (!entry?.narration || audioRequestRef.current) return;
     stopNarration();
-    setAudioLoading(true);
     setAudioError('');
-
     const controller = new AbortController();
     audioRequestRef.current = controller;
+    const segments = entry.segments?.length ? entry.segments : [
+      { text: entry.narration, voiceId: 'NARRATOR' }
+    ];
 
     try {
-      const response = await fetch(
-        'http://localhost:8080/api/tts/generate',
-        {
+      for (const segment of segments) {
+        if (controller.signal.aborted) return;
+        setAudioLoading(true);
+        const response = await fetch('http://localhost:8080/api/tts/generate', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ text }),
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: segment.text, voiceId: segment.voiceId }),
           signal: controller.signal,
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(`TTS request failed: ${response.status}`);
+        });
+        if (!response.ok) throw new Error(`TTS request failed: ${response.status}`);
+        const blob = await response.blob();
+        if (controller.signal.aborted) return;
+        const url = URL.createObjectURL(blob);
+        audioUrlRef.current = url;
+        const audio = new Audio(url);
+        audioRef.current = audio;
+        setAudioLoading(false);
+        setIsPlaying(true);
+        await new Promise((resolve, reject) => {
+          const abort = () => finish();
+          function finish(error) {
+            controller.signal.removeEventListener('abort', abort);
+            audio.onended = null;
+            audio.onerror = null;
+            if (error) reject(error); else resolve();
+          }
+          controller.signal.addEventListener('abort', abort, { once: true });
+          audio.onended = () => finish();
+          audio.onerror = () => finish(new Error('Audio playback failed'));
+          audio.play().catch(finish);
+        });
+        if (controller.signal.aborted) return;
+        URL.revokeObjectURL(url);
+        audioUrlRef.current = null;
+        audioRef.current = null;
       }
-
-      // Convert the response into browser-playable audio.
-      const audioBlob = await response.blob();
-
-      if (controller.signal.aborted) return;
-
-      const audioUrl = URL.createObjectURL(audioBlob);
-      audioUrlRef.current = audioUrl;
-
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-
-      audio.onended = () => {
-        if (audioRef.current === audio) {
-          stopNarration();
-        }
-      };
-
-      setIsPlaying(true);
-      await audio.play();
-
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error('Audio generation error:', error);
-        stopNarration();
         setAudioError('Unable to play narration.');
       }
     } finally {
-      if (audioRequestRef.current === controller) {
-        audioRequestRef.current = null;
-        setAudioLoading(false);
-      }
+      if (audioRequestRef.current === controller) stopNarration();
     }
   }
 
@@ -438,7 +436,7 @@ export default function DashboardPage() {
             <div className="audio-controls">
 
               <button
-                onClick={() => playNarration(currentEntry.narration)}
+                onClick={() => playNarration(currentEntry)}
                 disabled={audioLoading || isPlaying || loading}
               >
                 {audioLoading ? 'Generating audio...' : '▶ Listen'}

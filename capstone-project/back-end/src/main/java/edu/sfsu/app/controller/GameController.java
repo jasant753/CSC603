@@ -29,6 +29,7 @@ public class GameController {
                 "sessionId", session.getSessionId(),
                 "title", session.getTitle(),
                 "openingScene", session.getOpeningScene(),
+                "segments", session.getOpeningSegments(),
                 "status", session.getStatus(),
                 "chapter", storyService.chapterOf(session),
                 "totalChapters", session.getBeats().size()
@@ -63,6 +64,7 @@ public class GameController {
         return Map.of(
                 "sessionId", sessionId,
                 "narration", result.narration(),
+                "segments", result.segments(),
                 "status", result.status(),
                 "chapter", result.chapter(),
                 "totalChapters", result.totalChapters()

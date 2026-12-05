@@ -1,6 +1,7 @@
 package edu.sfsu.app.model;
 
 import java.time.Instant;
+import java.util.List;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -15,6 +16,7 @@ public class StoryEvent {
     private int turnNumber;
     private String playerAction;
     private String narration;
+    private List<StorySegment> segments;
     private Instant createdAt;
 
     public StoryEvent() {}
@@ -26,6 +28,16 @@ public class StoryEvent {
         this.playerAction = playerAction;
         this.narration = narration;
         this.createdAt = Instant.now();
+    }
+
+    public StoryEvent(String sessionId, int turnNumber, String playerAction,
+                      String narration, List<StorySegment> segments) {
+        this(sessionId, turnNumber, playerAction, narration);
+        this.segments = segments;
+    }
+
+    public List<StorySegment> getSegments() {
+        return segments == null ? List.of() : segments;
     }
 
     public String getId() { return id; }

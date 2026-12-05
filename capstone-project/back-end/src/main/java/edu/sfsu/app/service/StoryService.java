@@ -7,6 +7,7 @@ import edu.sfsu.app.model.GameStatus;
 import edu.sfsu.app.model.StoryBeat;
 import edu.sfsu.app.model.StoryCharacter;
 import edu.sfsu.app.model.StoryEvent;
+import edu.sfsu.app.model.StorySegment;
 import edu.sfsu.app.repository.GameSessionRepository;
 import edu.sfsu.app.repository.StoryCharacterRepository;
 import edu.sfsu.app.repository.StoryEventRepository;
@@ -19,6 +20,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.HashSet;
 
 // Runs the story: creates the plan, keeps track of which beat the
 // player is on, and decides what each narration needs to accomplish.
@@ -39,19 +41,22 @@ public class StoryService {
     private final StoryEventRepository events;
     private final StoryCharacterRepository characters;
     private final ObjectMapper mapper;
+    private final VoiceCatalogService voiceCatalog;
 
     public StoryService(
             LlamaService llama,
             GameSessionRepository sessions,
             StoryEventRepository events,
             StoryCharacterRepository characters,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            VoiceCatalogService voiceCatalog) {
 
         this.llama = llama;
         this.sessions = sessions;
         this.events = events;
         this.characters = characters;
         this.mapper = mapper;
+        this.voiceCatalog = voiceCatalog;
     }
 
     // A freshly planned adventure and the characters in it
@@ -65,6 +70,7 @@ public class StoryService {
     // Result of one player turn
     public record TurnResult(
             String narration,
+            List<StorySegment> segments,
             GameStatus status,
             int chapter,
             int totalChapters) {
@@ -76,9 +82,11 @@ public class StoryService {
         GameSession session = plan.session();
         List<StoryCharacter> cast = plan.cast();
 
+        assignCharacterVoices(cast);
+
         StoryBeat first = session.getBeats().get(0);
 
-        String openingScene = llama.generateOpeningScene(
+        String openingJson = llama.generateOpeningScene(
                 session.getTitle(),
                 session.getObjective(),
                 session.getMotivation(),
@@ -87,7 +95,10 @@ public class StoryService {
                 first.getHook()
         );
 
+        List<StorySegment> openingSegments = parseSegments(openingJson, cast);
+        String openingScene = plainText(openingSegments);
         session.setOpeningScene(openingScene);
+        session.setOpeningSegments(openingSegments);
 
         // Characters who appear in the opening are now met
         updateCharacters(cast, null, openingScene);
@@ -117,7 +128,7 @@ public class StoryService {
 
         if (session.getStatus() != GameStatus.ACTIVE) {
             return toResult(session,
-                    "This adventure has ended. Start a new adventure.");
+                    "This adventure has ended. Start a new adventure.", List.of());
         }
 
         // 1. Load the recent story
@@ -170,11 +181,14 @@ public class StoryService {
         }
 
         // 4. Generate narration
-        String narration = llama.generateNarration(
+        String narrationJson = llama.generateNarration(
                 task,
                 storySoFar(session, cast, history),
                 action
         );
+
+        List<StorySegment> segments = parseSegments(narrationJson, cast);
+        String narration = plainText(segments);
 
         // 5. Record what changed for the characters in this turn
         updateCharacters(cast, action, narration);
@@ -184,16 +198,59 @@ public class StoryService {
                 ? 1
                 : history.get(history.size() - 1).getTurnNumber() + 1;
 
-        events.save(new StoryEvent(sessionId, turnNumber, action, narration));
+        events.save(new StoryEvent(sessionId, turnNumber, action, narration, segments));
         sessions.save(session);
         characters.saveAll(cast);
 
-        return toResult(session, narration);
+        return toResult(session, narration, segments);
     }
 
     public int chapterOf(GameSession session) {
         return Math.min(session.getCurrentBeat() + 1,
                 session.getBeats().size());
+    }
+
+    private List<StorySegment> parseSegments(String json, List<StoryCharacter> cast)
+            throws Exception {
+        List<StorySegment> segments = new ArrayList<>();
+        for (JsonNode node : mapper.readTree(json).path("segments")) {
+            String text = node.path("text").asText().trim();
+            if (text.isEmpty()) continue;
+            String speaker = node.path("speaker").asText().trim();
+            StoryCharacter match = null;
+            if (!speaker.equalsIgnoreCase("NARRATOR")) {
+                for (StoryCharacter character : cast) {
+                    if (character.getName().equalsIgnoreCase(speaker)
+                            && !StoryCharacter.GONE.equals(character.getStatus())) {
+                        if (match != null) { match = null; break; }
+                        match = character;
+                    }
+                }
+            }
+            if (match == null) {
+                segments.add(new StorySegment("NARRATOR", text, "NARRATOR"));
+            } else {
+                String voice = voiceCatalog.isCharacterVoice(match.getVoiceId())
+                        ? match.getVoiceId() : "NORTHERN_MALE";
+                segments.add(new StorySegment(match.getName(), text, voice));
+            }
+        }
+        if (segments.isEmpty()) throw new IllegalStateException("Empty narration");
+        return segments;
+    }
+
+    private String plainText(List<StorySegment> segments) {
+        StringBuilder text = new StringBuilder();
+        for (StorySegment segment : segments) {
+            if (text.length() > 0) text.append(" ");
+            if (segment.speaker().equals("NARRATOR")) {
+                text.append(segment.text());
+            } else {
+                text.append(segment.speaker()).append(": \"")
+                        .append(segment.text()).append("\"");
+            }
+        }
+        return text.toString();
     }
 
     // ---- Narration tasks ----
@@ -296,9 +353,10 @@ public class StoryService {
         return story.toString();
     }
 
-    private TurnResult toResult(GameSession session, String narration) {
+    private TurnResult toResult(GameSession session, String narration, List<StorySegment> segments) {
         return new TurnResult(
                 narration,
+                segments,
                 session.getStatus(),
                 chapterOf(session),
                 session.getBeats().size()
@@ -324,7 +382,8 @@ public class StoryService {
     }
 
     private Plan parsePlan(String json) throws Exception {
-
+        System.out.println("[DEBUG] Raw adventure plan:");
+        System.out.println(json);
         JsonNode plan = mapper.readTree(json);
 
         List<StoryBeat> beats = new ArrayList<>();
@@ -384,19 +443,32 @@ public class StoryService {
 
     // Accepts the structured form, or the older "Name - description"
     // text the model sometimes falls back to.
-    private StoryCharacter parseCharacter(String sessionId, JsonNode node) {
+
+    private StoryCharacter parseCharacter(
+            String sessionId, JsonNode node) {
 
         if (node.isTextual()) {
+
             String[] parts = node.asText().split("\\s+-\\s+", 2);
             String name = parts[0].trim();
+
             if (name.isEmpty()) {
                 return null;
             }
-            return new StoryCharacter(sessionId, name, null, null,
-                    parts.length > 1 ? parts[1].trim() : null, "neutral");
+
+            return new StoryCharacter(
+                    sessionId,
+                    name,
+                    null,
+                    null,
+                    parts.length > 1 ? parts[1].trim() : null,
+                    "neutral",
+                    null
+            );
         }
 
         String name = node.path("name").asText().trim();
+
         if (name.isEmpty()) {
             return null;
         }
@@ -407,9 +479,11 @@ public class StoryService {
                 node.path("role").asText().trim(),
                 node.path("appearance").asText().trim(),
                 node.path("personality").asText().trim(),
-                textOr(node, "attitudeToPlayer", "neutral")
+                textOr(node, "attitudeToPlayer", "neutral"),
+                null
         );
     }
+
 
     // ---- Characters ----
 
@@ -536,5 +610,103 @@ public class StoryService {
         }
 
         return value;
+    }
+
+    private void assignCharacterVoices(
+            List<StoryCharacter> cast) throws Exception {
+
+        if (cast.isEmpty()) {
+            return;
+        }
+
+        Set<String> usedVoices = new HashSet<>();
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+
+            try {
+                String response =
+                        llama.assignCharacterVoices(profiles(cast));
+
+                System.out.println("[CASTING] Raw response:");
+                System.out.println(response);
+
+                JsonNode assignments = mapper.readTree(response)
+                        .path("characters");
+
+                for (JsonNode assignment : assignments) {
+
+                    String name = assignment.path("name")
+                            .asText().trim();
+
+                    String voiceId = assignment.path("voiceId")
+                            .asText().trim()
+                            .toUpperCase(Locale.ROOT);
+
+                    StoryCharacter character = cast.stream()
+                            .filter(c -> c.getName()
+                                    .equalsIgnoreCase(name))
+                            .findFirst()
+                            .orElse(null);
+
+                    if (character == null) {
+                        continue;
+                    }
+
+                    if (voiceCatalog.isCharacterVoice(
+                            character.getVoiceId())) {
+                        continue;
+                    }
+
+                    if (!voiceCatalog.isCharacterVoice(voiceId)) {
+                        continue;
+                    }
+
+                    if (usedVoices.contains(voiceId)) {
+                        continue;
+                    }
+
+                    character.setVoiceId(voiceId);
+                    usedVoices.add(voiceId);
+                }
+
+            } catch (Exception e) {
+                System.out.println(
+                        "[CASTING] Attempt failed: " + e.getMessage());
+            }
+
+            boolean complete = cast.stream().allMatch(
+                    character -> voiceCatalog.isCharacterVoice(
+                            character.getVoiceId()));
+
+            if (complete) {
+                break;
+            }
+        }
+
+        for (StoryCharacter character : cast) {
+
+            if (!voiceCatalog.isCharacterVoice(
+                    character.getVoiceId())) {
+
+                String fallback = voiceCatalog.getCharacterVoiceIds()
+                        .stream()
+                        .filter(id -> !usedVoices.contains(id))
+                        .findFirst()
+                        .orElse("NORTHERN_MALE");
+
+                character.setVoiceId(fallback);
+                usedVoices.add(fallback);
+
+                System.out.println(
+                        "[CASTING] Fallback used for "
+                                + character.getName());
+            }
+
+            System.out.println(
+                    "[CASTING] "
+                            + character.getName()
+                            + " -> "
+                            + character.getVoiceId());
+        }
     }
 }

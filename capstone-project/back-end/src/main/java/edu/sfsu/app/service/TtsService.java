@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.HashMap;
 
 @Service
 public class TtsService {
@@ -22,22 +23,28 @@ public class TtsService {
     @Value("${piper.url}")
     private String piperUrl;
 
-    @Value("${piper.narrator-voice}")
-    private String narratorVoice;
+    private final VoiceCatalogService voiceCatalog;
 
-    public TtsService(ObjectMapper mapper) {
+    public TtsService(ObjectMapper mapper, VoiceCatalogService voiceCatalog) {
         this.mapper = mapper;
+        this.voiceCatalog = voiceCatalog;
     }
 
     public byte[] generateAudio(String text) throws Exception {
 
-        // 1. Construct the JSON request
-        String requestBody = mapper.writeValueAsString(
-                Map.of(
-                        "text", text,
-                        "voice", narratorVoice
-                )
-        );
+        return generateAudio(text, "NARRATOR");
+    }
+
+    public byte[] generateAudio(String text, String voiceId) throws Exception {
+        if (!voiceCatalog.isValidVoice(voiceId)) {
+            throw new IllegalArgumentException("Unknown voice ID");
+        }
+        var voice = voiceCatalog.getVoice(voiceId);
+        Map<String, String> payload = new HashMap<>();
+        payload.put("text", text);
+        payload.put("voice", voice.model());
+        if (voice.speaker() != null) payload.put("speaker", voice.speaker());
+        String requestBody = mapper.writeValueAsString(payload);
 
         // 2. Create the HTTP request to Piper
         HttpRequest request = HttpRequest.newBuilder()

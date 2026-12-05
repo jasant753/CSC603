@@ -16,6 +16,7 @@ public class GameSession {
     private String objective;
     private String motivation;
     private String openingScene;
+    private List<StorySegment> openingSegments;
     private List<StoryBeat> beats;
     private String successEnding;
     private String failureCondition;
@@ -100,6 +101,14 @@ public class GameSession {
 
     public GameStatus getStatus() {
         return status;
+    }
+
+    public List<StorySegment> getOpeningSegments() {
+        return openingSegments == null ? List.of() : openingSegments;
+    }
+
+    public void setOpeningSegments(List<StorySegment> openingSegments) {
+        this.openingSegments = openingSegments;
     }
 
     public void setOpeningScene(String openingScene) {

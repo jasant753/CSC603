@@ -34,6 +34,7 @@ public class StoryCharacter {
     private String role;
     private String appearance;
     private String personality;
+    private String voiceId;
 
     private String attitudeToPlayer;
     private List<String> knownFacts = new ArrayList<>();
@@ -48,7 +49,8 @@ public class StoryCharacter {
             String role,
             String appearance,
             String personality,
-            String attitudeToPlayer) {
+            String attitudeToPlayer,
+            String voiceId) {
 
         this.sessionId = sessionId;
         this.name = name;
@@ -56,6 +58,7 @@ public class StoryCharacter {
         this.appearance = appearance;
         this.personality = personality;
         this.attitudeToPlayer = attitudeToPlayer;
+        this.voiceId = voiceId;
         this.status = NOT_MET;
     }
 
@@ -120,6 +123,10 @@ public class StoryCharacter {
         return personality;
     }
 
+    public String getVoiceId() {
+        return voiceId;
+    }
+
     public String getAttitudeToPlayer() {
         return attitudeToPlayer;
     }
@@ -138,5 +145,9 @@ public class StoryCharacter {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public void setVoiceId(String voiceId) {
+        this.voiceId = voiceId;
     }
 }

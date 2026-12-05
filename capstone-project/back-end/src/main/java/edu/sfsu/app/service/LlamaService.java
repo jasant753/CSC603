@@ -62,67 +62,71 @@ public class LlamaService {
                 ThreadLocalRandom.current().nextInt(options.size()));
     }
 
+    private final VoiceCatalogService voiceCatalog;
+
     // Step 1 of a new game: plan the whole story as ordered beats
     public String generatePlan() throws Exception {
 
         String prompt = """
-            You design short adventure stories for a text game.
+        You design short adventure stories for a text game.
 
-            Invent a NEW %s adventure set in %s.
-            The whole story takes place in or around this setting.
-            The story has exactly 4 beats. Each beat is one step toward
-            the objective. Finishing beat 4 wins the game.
+        Invent a NEW %s adventure set in %s.
+        The whole story takes place in or around this setting.
+        The story has exactly 4 beats. Each beat is one step toward
+        the objective. Finishing beat 4 wins the game.
 
-            For each beat write:
-            - scene: where the player is and what is happening (1 sentence)
-            - goal: one specific action the player must take to finish
-              the beat (1 sentence, for example "Free the fox caught in
-              the hunter's snare")
-            - hook: something the player can see, hear, or be told that
-              points them toward the goal (1 sentence)
+        For each beat write:
+        - scene: where the player is and what is happening (1 sentence)
+        - goal: one specific action the player must take to finish
+          the beat (1 sentence, for example "Free the fox caught in
+          the hunter's snare")
+        - hook: something the player can see, hear, or be told that
+          points them toward the goal (1 sentence)
 
-            RULES:
-            - Every goal is a concrete action the player can type.
-            - Each beat leads naturally into the next one.
-            - Avoid generic fetch quests.
-            - Create 2 or 3 characters. Each has a distinct name, a role
-              (ally, guide, rival, villain, or bystander), a short look,
-              and a personality. attitudeToPlayer is how they first feel
-              about the player in one or two words (friendly, wary,
-              hostile, curious). Use these characters in the beats.
-            - Give characters fresh names that fit the setting. Do not
-              use these overused names: %s.
-            - failureCondition is one clearly reckless choice that would
-              end the adventure badly, such as attacking an ally or
-              destroying something important. It must be completely
-              different from every goal and every hook.
-            - Return ONLY valid JSON. No Markdown.
+        RULES:
+        - Every goal is a concrete action the player can type.
+        - Each beat leads naturally into the next one.
+        - Avoid generic fetch quests.
+        - Create 2 or 3 characters. Each has a distinct name, a role
+          (ally, guide, rival, villain, or bystander), a short look,
+          and a personality. attitudeToPlayer is how they first feel
+          about the player in one or two words (friendly, wary,
+          hostile, curious). Use these characters in the beats.
+        - Give characters fresh names that fit the setting. Do not
+          use these overused names: %s.
+        - failureCondition is one clearly reckless choice that would
+          end the adventure badly, such as attacking an ally or
+          destroying something important. It must be completely
+          different from every goal and every hook.
+        - Return ONLY valid JSON. No Markdown.
 
-            Use exactly this JSON structure:
-            {
-              "title": "Adventure title",
-              "objective": "What the player is ultimately trying to do",
-              "motivation": "Why the player cares",
-              "characters": [
-                {"name": "...", "role": "...", "appearance": "...",
-                 "personality": "...", "attitudeToPlayer": "..."}
-              ],
-              "beats": [
-                {"scene": "...", "goal": "...", "hook": "..."},
-                {"scene": "...", "goal": "...", "hook": "..."},
-                {"scene": "...", "goal": "...", "hook": "..."},
-                {"scene": "...", "goal": "...", "hook": "..."}
-              ],
-              "successEnding": "How the story ends if the player wins",
-              "failureCondition": "The reckless choice that loses the game",
-              "failureEnding": "How the story ends if the player loses"
-            }
-            """.formatted(
-                pick(TONES), pick(SETTINGS),
+        Use exactly this JSON structure:
+        {
+          "title": "Adventure title",
+          "objective": "What the player is ultimately trying to do",
+          "motivation": "Why the player cares",
+          "characters": [
+            {"name": "...", "role": "...", "appearance": "...",
+             "personality": "...", "attitudeToPlayer": "..."}
+          ],
+          "beats": [
+            {"scene": "...", "goal": "...", "hook": "..."},
+            {"scene": "...", "goal": "...", "hook": "..."},
+            {"scene": "...", "goal": "...", "hook": "..."},
+            {"scene": "...", "goal": "...", "hook": "..."}
+          ],
+          "successEnding": "How the story ends if the player wins",
+          "failureCondition": "The reckless choice that loses the game",
+          "failureEnding": "How the story ends if the player loses"
+        }
+        """.formatted(
+                pick(TONES),
+                pick(SETTINGS),
                 String.join(", ", OVERUSED_NAMES));
 
         return generate(prompt, true, 0.9);
     }
+
 
     // Step 2 of a new game: write the opening scene for the first beat
     public String generateOpeningScene(
@@ -158,7 +162,7 @@ public class LlamaService {
                 title, objective, motivation, characters,
                 firstScene, firstHook);
 
-        return trimToSentence(generate(prompt, false, 0.8, OPENING_TOKENS));
+        return generateSpeech(prompt, OPENING_TOKENS);
     }
 
     // Decide whether the player's action finished the current beat.
@@ -243,8 +247,7 @@ public class LlamaService {
             %s
             """.formatted(task, storySoFar, action);
 
-        return trimToSentence(
-                generate(prompt, false, 0.8, NARRATION_TOKENS));
+        return generateSpeech(prompt, NARRATION_TOKENS);
     }
 
     // After a turn, ask what changed for the characters who took part.
@@ -284,6 +287,39 @@ public class LlamaService {
                 narration);
 
         return generate(prompt, true, 0.0);
+    }
+
+    private String generateSpeech(String prompt, int textLimit) throws Exception {
+        String structured = prompt + """
+
+            OUTPUT FORMAT (overrides earlier output format instructions):
+            Return only JSON: {"segments":[{"speaker":"NARRATOR","text":"You approach the door."}]}
+            Use NARRATOR for descriptions and actions. For spoken dialogue,
+            use the exact full name of a character from the supplied profiles.
+            Only listed characters may speak. Put only their spoken words in
+            dialogue segments, without quotation marks or speech tags.
+            Keep segments in story order. Use dialogue when natural.
+            Do not repeat dialogue in narrator segments. Keep the same story
+            length requested above. Finish the JSON object.
+            """;
+        try {
+            String result = generate(structured, true, 0.8, textLimit + 300);
+            JsonNode segments = mapper.readTree(result).path("segments");
+            if (segments.isArray() && segments.size() > 0) {
+                for (JsonNode segment : segments) {
+                    if (!segment.path("text").isTextual()
+                            || segment.path("text").asText().isBlank()) {
+                        throw new IllegalStateException("Invalid speech segment");
+                    }
+                }
+                return result;
+            }
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) throw e;
+        }
+        String text = trimToSentence(generate(prompt, false, 0.8, textLimit));
+        return mapper.writeValueAsString(Map.of("segments", List.of(
+                Map.of("speaker", "NARRATOR", "text", text))));
     }
 
     // Drop a sentence that was cut off by the token cap
@@ -367,4 +403,45 @@ public class LlamaService {
 
         return output;
     }
+
+    public LlamaService(VoiceCatalogService voiceCatalog) {
+        this.voiceCatalog = voiceCatalog;
+    }
+
+    public String assignCharacterVoices(String characters)
+            throws Exception {
+
+        String prompt = """
+        You are a voice casting director for a fantasy adventure.
+
+        Assign the best available voice to each character.
+
+        AVAILABLE VOICES:
+        %s
+
+        CHARACTERS:
+        %s
+
+        RULES:
+        - Assign a voice to EVERY character.
+        - Match gender, age, personality and role when known.
+        - Use only the exact voice IDs listed above.
+        - Prefer different voices for different characters.
+        - Never use NARRATOR.
+        - Copy character names exactly.
+        - Return ONLY valid JSON.
+
+        OUTPUT FORMAT:
+        {
+          "characters": [
+            {"name": "Character name", "voiceId": "VOICE_ID"}
+          ]
+        }
+        """.formatted(
+                voiceCatalog.getCharacterVoiceDescriptions(),
+                characters);
+
+        return generate(prompt, true, 0.1);
+    }
+
 }

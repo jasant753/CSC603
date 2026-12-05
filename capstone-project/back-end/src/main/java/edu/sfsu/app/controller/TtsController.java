@@ -1,6 +1,7 @@
 package edu.sfsu.app.controller;
 
 import edu.sfsu.app.service.TtsService;
+import edu.sfsu.app.service.VoiceCatalogService;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -13,9 +14,11 @@ import java.util.Map;
 public class TtsController {
 
     private final TtsService ttsService;
+    private final VoiceCatalogService voiceCatalog;
 
-    public TtsController(TtsService ttsService) {
+    public TtsController(TtsService ttsService, VoiceCatalogService voiceCatalog) {
         this.ttsService = ttsService;
+        this.voiceCatalog = voiceCatalog;
     }
 
     @PostMapping("/generate")
@@ -32,7 +35,9 @@ public class TtsController {
         }
 
         // 3. Generate audio using Piper
-        byte[] audio = ttsService.generateAudio(text);
+        String voiceId = request.getOrDefault("voiceId", "NARRATOR");
+        if (!voiceCatalog.isValidVoice(voiceId)) return ResponseEntity.badRequest().build();
+        byte[] audio = ttsService.generateAudio(text, voiceId);
 
         // 4. Return the WAV audio
         return ResponseEntity.ok()
