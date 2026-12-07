@@ -46,7 +46,7 @@ public class TtsService {
         if (voice.speaker() != null) payload.put("speaker", voice.speaker());
         String requestBody = mapper.writeValueAsString(payload);
 
-        // 2. Create the HTTP request to Piper
+        // 1. Create the HTTP request to Piper
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(piperUrl))
                 .timeout(Duration.ofSeconds(120))
@@ -54,20 +54,20 @@ public class TtsService {
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                 .build();
 
-        // 3. Send the request
+        // 2. Send the request
         HttpResponse<byte[]> response = client.send(
                 request,
                 HttpResponse.BodyHandlers.ofByteArray()
         );
 
-        // 4. Check for errors
+        // 3. Check for errors
         if (response.statusCode() != 200) {
             throw new IllegalStateException(
                     "Piper request failed: " + response.statusCode()
             );
         }
 
-        // 5. Return the generated audio
+        // 4. Return the generated audio
         return response.body();
     }
 }

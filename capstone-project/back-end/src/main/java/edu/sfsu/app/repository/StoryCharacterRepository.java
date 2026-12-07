@@ -9,4 +9,6 @@ public interface StoryCharacterRepository
         extends MongoRepository<StoryCharacter, String> {
 
     List<StoryCharacter> findBySessionId(String sessionId);
+
+    List<StoryCharacter> findBySessionIdIn(List<String> sessionIds);
 }

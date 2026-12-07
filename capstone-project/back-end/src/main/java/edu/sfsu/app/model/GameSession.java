@@ -3,6 +3,7 @@ package edu.sfsu.app.model;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.time.Instant;
 import java.util.List;
 
 @Document(collection = "game_sessions")
@@ -21,6 +22,14 @@ public class GameSession {
     private String successEnding;
     private String failureCondition;
     private String failureEnding;
+
+    // The story bible: fixed facts every narration must respect
+    private String setting;
+    private String era;
+    private String tone;
+
+    // Used to look up the most recent adventures
+    private Instant createdAt;
 
     // Where the player currently is in the plan
     private int currentBeat;
@@ -53,6 +62,7 @@ public class GameSession {
         this.currentBeat = 0;
         this.turnsOnBeat = 0;
         this.status = GameStatus.ACTIVE;
+        this.createdAt = Instant.now();
     }
 
     public String getSessionId() {
@@ -125,6 +135,43 @@ public class GameSession {
 
     public void setStatus(GameStatus status) {
         this.status = status;
+    }
+
+    public String getSetting() {
+        return setting;
+    }
+
+    public String getEra() {
+        return era;
+    }
+
+    public String getTone() {
+        return tone;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public void setStoryBible(String setting, String era, String tone) {
+        this.setting = setting;
+        this.era = era;
+        this.tone = tone;
+    }
+
+    // The bible as prompt text, or null if no setting is stored
+    public String storyBible() {
+        if (setting == null || setting.isBlank()) {
+            return null;
+        }
+        StringBuilder text = new StringBuilder("Setting: ").append(setting);
+        if (era != null && !era.isBlank()) {
+            text.append("\nEra: ").append(era);
+        }
+        if (tone != null && !tone.isBlank()) {
+            text.append("\nTone: ").append(tone);
+        }
+        return text.toString();
     }
 
     public StoryBeat currentBeatOrNull() {

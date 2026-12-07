@@ -12,7 +12,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
 // Holds every prompt sent to Llama. The prompts are kept short and
 // direct because llama3.2 (3B) follows simple instructions best.
@@ -29,48 +28,75 @@ public class LlamaService {
     // limits, so long replies are cut and trimmed to a full sentence.
     private static final int NARRATION_TOKENS = 200;
     private static final int OPENING_TOKENS = 260;
-
-    // The small model drifts back to the same forest story when asked
-    // to be original, so the setting and tone are chosen here instead.
-    private static final List<String> SETTINGS = List.of(
-            "a mysterious forest",
-            "a desert caravan crossing endless dunes",
-            "a half-sunken city in a flooded marsh",
-            "a monastery high in snowy mountains",
-            "a haunted lighthouse on a stormy coast",
-            "a floating market of boats on a wide river",
-            "a frozen harbor town trapped in winter",
-            "an abandoned mine beneath a mining village",
-            "a sky island connected by rope bridges",
-            "a traveling circus camped outside a small town",
-            "a crumbling castle on a misty lake",
-            "a volcanic island with a smoking peak");
-
-    private static final List<String> TONES = List.of(
-            "mystery", "rescue", "escape", "treasure-hunting",
-            "lighthearted", "eerie", "heroic");
+    private static final int SCENE_TOKENS = 60;
 
     // Names the model reuses across almost every story
-    private static final List<String> OVERUSED_NAMES = List.of(
+    public static final List<String> OVERUSED_NAMES = List.of(
             "Thorne", "Eira", "Elara", "Kael", "Lyra", "Aria", "Raven");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient client = HttpClient.newHttpClient();
 
-    private static String pick(List<String> options) {
-        return options.get(
-                ThreadLocalRandom.current().nextInt(options.size()));
-    }
-
     private final VoiceCatalogService voiceCatalog;
 
-    // Step 1 of a new game: plan the whole story as ordered beats
-    public String generatePlan() throws Exception {
+    // Step 0 of a new game: brainstorm several contrasting premises in
+    // one call so the caller can pick one. A single list is far more
+    // varied than the same request sent several times.
+    // Returns raw JSON: {"premises": [{"setting", "era", "tone",
+    // "conflict", "characters": ["..."]}]}
+    public String generatePremises(List<String> recentSettings,
+                                   List<String> avoidNames)
+            throws Exception {
+
+        String prompt = """
+        You pitch ideas for short text adventure games.
+
+        Invent 5 adventure premises that are as DIFFERENT from each
+        other as possible: different places, eras, climates, moods,
+        and kinds of conflict. At most one may be a forest, and at
+        most one may be medieval fantasy.
+
+        Do not use these recently used settings: %s
+        Do not use these names: %s
+
+        For each premise write:
+        - setting: one specific place, as a short phrase
+        - era: when it takes place, as a short phrase
+        - tone: one or two words, such as eerie, comic, tense, hopeful
+        - conflict: what is wrong or at stake (1 sentence)
+        - characters: 2 or 3 fresh names that fit the setting and era
+
+        Return ONLY valid JSON:
+        {"premises": [{"setting": "...", "era": "...", "tone": "...",
+          "conflict": "...", "characters": ["...", "..."]}]}
+        """.formatted(
+                recentSettings.isEmpty()
+                        ? "(none)" : String.join("; ", recentSettings),
+                String.join(", ", avoidNames));
+
+        return generate(prompt, true, 1.0);
+    }
+
+    // Step 1 of a new game: plan the whole story as ordered beats,
+    // built from one chosen premise
+    public String generatePlan(
+            String setting,
+            String era,
+            String tone,
+            String conflict,
+            List<String> characterNames) throws Exception {
 
         String prompt = """
         You design short adventure stories for a text game.
 
-        Invent a NEW %s adventure set in %s.
+        Build the adventure from this premise. Keep its setting, era,
+        tone, and characters exactly.
+        Setting: %s
+        Era: %s
+        Tone: %s
+        Conflict: %s
+        Characters: %s
+
         The whole story takes place in or around this setting.
         The story has exactly 4 beats. Each beat is one step toward
         the objective. Finishing beat 4 wins the game.
@@ -87,13 +113,14 @@ public class LlamaService {
         - Every goal is a concrete action the player can type.
         - Each beat leads naturally into the next one.
         - Avoid generic fetch quests.
-        - Create 2 or 3 characters. Each has a distinct name, a role
-          (ally, guide, rival, villain, or bystander), a short look,
-          and a personality. attitudeToPlayer is how they first feel
+        - Use the characters named in the premise, with those exact
+          names. Give each a role (ally, guide, rival, villain, or
+          bystander), a short look, and a personality that fit the
+          setting and era. attitudeToPlayer is how they first feel
           about the player in one or two words (friendly, wary,
           hostile, curious). Use these characters in the beats.
-        - Give characters fresh names that fit the setting. Do not
-          use these overused names: %s.
+        - Nothing in the story may contradict the era: no technology,
+          creatures, or places that would not belong there.
         - failureCondition is one clearly reckless choice that would
           end the adventure badly, such as attacking an ally or
           destroying something important. It must be completely
@@ -120,11 +147,27 @@ public class LlamaService {
           "failureEnding": "How the story ends if the player loses"
         }
         """.formatted(
-                pick(TONES),
-                pick(SETTINGS),
-                String.join(", ", OVERUSED_NAMES));
+                setting, era, tone, conflict,
+                String.join(", ", characterNames));
 
-        return generate(prompt, true, 0.9);
+        // The premise already supplies the variety, so this call uses a
+        // low temperature to follow it closely.
+        return generate(prompt, true, 0.6);
+    }
+
+    // The fixed facts of a story, repeated in every narration prompt so
+    // the setting and tone do not drift over a long game
+    private static String bibleBlock(String storyBible) {
+        if (storyBible == null || storyBible.isBlank()) {
+            return "";
+        }
+        return """
+            STORY BIBLE (never contradict this):
+            %s
+            Do not introduce technology, creatures, or places that do
+            not fit this setting and era. Keep this tone.
+
+            """.formatted(storyBible);
     }
 
 
@@ -135,12 +178,14 @@ public class LlamaService {
             String motivation,
             String characters,
             String firstScene,
-            String firstHook) throws Exception {
+            String firstHook,
+            String storyBible) throws Exception {
 
         String prompt = """
             You are the narrator of a text adventure game.
             Write the opening scene of the adventure "%s".
 
+            %s
             The player's mission: %s
             Why it matters to them: %s
             Characters in this story: %s
@@ -159,8 +204,8 @@ public class LlamaService {
             - Do not describe anything that happens later.
             - No Markdown. Return only the scene.
             """.formatted(
-                title, objective, motivation, characters,
-                firstScene, firstHook);
+                title, bibleBlock(storyBible), objective, motivation,
+                characters, firstScene, firstHook);
 
         return generateSpeech(prompt, OPENING_TOKENS);
     }
@@ -217,12 +262,13 @@ public class LlamaService {
     public String generateNarration(
             String task,
             String storySoFar,
-            String action) throws Exception {
+            String action,
+            String storyBible) throws Exception {
 
         String prompt = """
             You are the narrator of a text adventure game.
 
-            RULES:
+            %sRULES:
             - Write in second person ("you").
             - First describe what happens because of the player's action.
             - Then do the TASK below.
@@ -245,7 +291,8 @@ public class LlamaService {
 
             PLAYER ACTION:
             %s
-            """.formatted(task, storySoFar, action);
+            """.formatted(bibleBlock(storyBible), task, storySoFar,
+                action);
 
         return generateSpeech(prompt, NARRATION_TOKENS);
     }
@@ -289,16 +336,60 @@ public class LlamaService {
         return generate(prompt, true, 0.0);
     }
 
+    // Turn a passage of narration into one short, purely visual sentence
+    // for the image model. The narration speaks to "you" and contains
+    // dialogue, names and sounds, none of which an image model can draw.
+    public String describeScene(String narration) throws Exception {
+
+        String prompt = """
+            You describe scenes for a book illustrator.
+
+            Turn the story passage below into ONE sentence of at most
+            25 words that says what a picture of this moment shows:
+            the main figure or object, the place, and two or three
+            visible details.
+
+            RULES:
+            - Describe the player as "a traveler", never as "you".
+            - Never use a name. Describe the person instead, such as
+              "a woman in a cloak" or "an old fisherman".
+            - No dialogue, no sounds, no feelings.
+            - Only things that can be seen.
+            - Return only the sentence.
+
+            STORY PASSAGE:
+            %s
+            """.formatted(narration);
+
+        String sentence = trimToSentence(
+                generate(prompt, false, 0.3, SCENE_TOKENS))
+                .replaceAll("[\"“”]", "")
+                .trim();
+
+        if (sentence.isEmpty()) {
+            throw new IllegalStateException("Empty scene description");
+        }
+        return sentence;
+    }
+
     private String generateSpeech(String prompt, int textLimit) throws Exception {
         String structured = prompt + """
 
             OUTPUT FORMAT (overrides earlier output format instructions):
-            Return only JSON: {"segments":[{"speaker":"NARRATOR","text":"You approach the door."}]}
-            Use NARRATOR for descriptions and actions. For spoken dialogue,
-            use the exact full name of a character from the supplied profiles.
-            Only listed characters may speak. Put only their spoken words in
-            dialogue segments, without quotation marks or speech tags.
-            Keep segments in story order. Use dialogue when natural.
+            Return only JSON in this shape:
+            {"segments":[
+              {"speaker":"NARRATOR","text":"The old guard looks up from the fire."},
+              {"speaker":"<a character's exact full name>","text":"Who goes there?"},
+              {"speaker":"NARRATOR","text":"He rests a hand on his spear."}
+            ]}
+            Use NARRATOR for descriptions and actions. Every spoken line
+            goes in its own segment whose speaker is the exact full name
+            of a character from the supplied profiles. Never put quoted
+            speech inside a NARRATOR segment. Only listed characters may
+            speak. Put only their spoken words in dialogue segments,
+            without quotation marks or speech tags.
+            If a listed character is in the scene, give them at least one
+            line of dialogue. Keep segments in story order.
             Do not repeat dialogue in narrator segments. Keep the same story
             length requested above. Finish the JSON object.
             """;

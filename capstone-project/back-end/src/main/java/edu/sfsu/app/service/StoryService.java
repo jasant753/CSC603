@@ -13,12 +13,16 @@ import edu.sfsu.app.repository.StoryCharacterRepository;
 import edu.sfsu.app.repository.StoryEventRepository;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.HashSet;
 
@@ -92,7 +96,8 @@ public class StoryService {
                 session.getMotivation(),
                 profiles(cast),
                 first.getScene(),
-                first.getHook()
+                first.getHook(),
+                session.storyBible()
         );
 
         List<StorySegment> openingSegments = parseSegments(openingJson, cast);
@@ -184,7 +189,8 @@ public class StoryService {
         String narrationJson = llama.generateNarration(
                 task,
                 storySoFar(session, cast, history),
-                action
+                action,
+                session.storyBible()
         );
 
         List<StorySegment> segments = parseSegments(narrationJson, cast);
@@ -212,31 +218,180 @@ public class StoryService {
 
     private List<StorySegment> parseSegments(String json, List<StoryCharacter> cast)
             throws Exception {
+        List<StoryCharacter> speakers = new ArrayList<>();
+        for (StoryCharacter character : cast) {
+            if (!StoryCharacter.GONE.equals(character.getStatus())) {
+                speakers.add(character);
+            }
+        }
+
         List<StorySegment> segments = new ArrayList<>();
         for (JsonNode node : mapper.readTree(json).path("segments")) {
             String text = node.path("text").asText().trim();
             if (text.isEmpty()) continue;
             String speaker = node.path("speaker").asText().trim();
-            StoryCharacter match = null;
-            if (!speaker.equalsIgnoreCase("NARRATOR")) {
-                for (StoryCharacter character : cast) {
-                    if (character.getName().equalsIgnoreCase(speaker)
-                            && !StoryCharacter.GONE.equals(character.getStatus())) {
-                        if (match != null) { match = null; break; }
-                        match = character;
-                    }
-                }
-            }
+            StoryCharacter match = speaker.equalsIgnoreCase("NARRATOR")
+                    ? null : matchSpeaker(speakers, speaker);
             if (match == null) {
-                segments.add(new StorySegment("NARRATOR", text, "NARRATOR"));
+                // The model often writes dialogue inside narration, so
+                // quoted lines are pulled out and given to their speaker
+                segments.addAll(splitQuotedDialogue(text, speakers));
             } else {
-                String voice = voiceCatalog.isCharacterVoice(match.getVoiceId())
-                        ? match.getVoiceId() : "NORTHERN_MALE";
-                segments.add(new StorySegment(match.getName(), text, voice));
+                segments.add(voiced(match, stripQuotes(text)));
             }
         }
         if (segments.isEmpty()) throw new IllegalStateException("Empty narration");
         return segments;
+    }
+
+    // Opening and closing quotation marks the model uses for dialogue
+    private static final Pattern QUOTED = Pattern.compile(
+            "[\"“]([^\"“”]+)[\"”]");
+
+    private StorySegment voiced(StoryCharacter character, String text) {
+        String voice = voiceCatalog.isCharacterVoice(character.getVoiceId())
+                ? character.getVoiceId() : "NORTHERN_MALE";
+        return new StorySegment(character.getName(), text, voice);
+    }
+
+    // The model often shortens or decorates names ("Dr. Sorenson" for
+    // "Sorenson", "Cappy" for "Cappy Wychwood"), so an exact match is
+    // tried first, then a unique match on a distinctive part of the name.
+    private StoryCharacter matchSpeaker(List<StoryCharacter> speakers,
+                                        String speaker) {
+
+        for (StoryCharacter character : speakers) {
+            if (character.getName().equalsIgnoreCase(speaker)) {
+                return character;
+            }
+        }
+
+        StoryCharacter match = null;
+        for (StoryCharacter character : speakers) {
+            if (mentions(speaker, character.getName())
+                    || mentions(character.getName(), speaker)) {
+                if (match != null) {
+                    return null;
+                }
+                match = character;
+            }
+        }
+        return match;
+    }
+
+    // Split a narrator segment around quoted dialogue. A quote goes to a
+    // character named in the speech tag after it ("...," Kai says) or,
+    // failing that, the character named closest before it. Quotes that
+    // cannot be attributed stay in the narration.
+    private List<StorySegment> splitQuotedDialogue(
+            String text, List<StoryCharacter> speakers) {
+
+        List<StorySegment> result = new ArrayList<>();
+        StringBuilder narration = new StringBuilder();
+        Matcher quote = QUOTED.matcher(text);
+        int last = 0;
+
+        while (quote.find()) {
+            // A comma before the speech tag reads better as a full stop
+            String spoken = quote.group(1).trim().replaceAll(",$", ".");
+            String before = text.substring(last, quote.start());
+            StoryCharacter speaker = attributeQuote(
+                    narration + before, speechTagAfter(text, quote.end()),
+                    speakers);
+
+            if (speaker == null || spoken.isEmpty()) {
+                narration.append(before).append(quote.group());
+            } else {
+                narration.append(before);
+                addNarration(result, narration.toString());
+                narration.setLength(0);
+                result.add(voiced(speaker, spoken));
+            }
+            last = quote.end();
+        }
+
+        narration.append(text.substring(last));
+        addNarration(result, narration.toString());
+        return result;
+    }
+
+    // The words right after a quote, up to the end of that sentence
+    private String speechTagAfter(String text, int from) {
+        int end = from;
+        while (end < text.length() && end - from < 80) {
+            char c = text.charAt(end);
+            if (c == '"' || c == '“' || c == '\n'
+                    || ((c == '.' || c == '!' || c == '?') && end > from)) {
+                break;
+            }
+            end++;
+        }
+        return text.substring(from, end);
+    }
+
+    private StoryCharacter attributeQuote(String before, String after,
+                                          List<StoryCharacter> speakers) {
+
+        StoryCharacter tagged = null;
+        int taggedCount = 0;
+        for (StoryCharacter character : speakers) {
+            if (mentions(after, character.getName())) {
+                tagged = character;
+                taggedCount++;
+            }
+        }
+        if (taggedCount == 1) {
+            return tagged;
+        }
+
+        // Only look back within the current paragraph
+        int paragraph = before.lastIndexOf('\n');
+        String context = paragraph < 0 ? before : before.substring(paragraph);
+
+        StoryCharacter closest = null;
+        int closestIndex = -1;
+        for (StoryCharacter character : speakers) {
+            int index = lastMention(context, character.getName());
+            if (index > closestIndex) {
+                closestIndex = index;
+                closest = character;
+            }
+        }
+        return closest;
+    }
+
+    // Position of the last distinctive word of the name in the text, or -1
+    private int lastMention(String text, String name) {
+        int lastIndex = -1;
+        for (String word : name.split("\\s+")) {
+            String clean = word.replaceAll("[^\\p{L}'-]", "");
+            if (clean.length() < 3
+                    || NAME_STOPWORDS.contains(clean.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            Matcher m = Pattern.compile(
+                    "\\b" + Pattern.quote(clean) + "\\b",
+                    Pattern.CASE_INSENSITIVE).matcher(text);
+            while (m.find()) {
+                lastIndex = Math.max(lastIndex, m.start());
+            }
+        }
+        return lastIndex;
+    }
+
+    private void addNarration(List<StorySegment> result, String text) {
+        String clean = text.trim().replaceAll("^[,;:.\\s]+", "").trim();
+        if (clean.matches("(?s).*\\p{L}.*")) {
+            result.add(new StorySegment("NARRATOR", clean, "NARRATOR"));
+        }
+    }
+
+    private String stripQuotes(String text) {
+        String clean = text.trim();
+        if (clean.length() > 1 && QUOTED.matcher(clean).matches()) {
+            return clean.substring(1, clean.length() - 1).trim();
+        }
+        return clean;
     }
 
     private String plainText(List<StorySegment> segments) {
@@ -363,15 +518,42 @@ public class StoryService {
         );
     }
 
-    // Ask Llama for a plan, retrying if the result is incomplete
+    // Ask Llama for a plan, retrying if the result is incomplete.
+    // Each attempt builds from a different brainstormed premise.
     private Plan createPlan() throws Exception {
 
+        List<String> recentSettings = new ArrayList<>();
+        List<String> recentSessionIds = new ArrayList<>();
+        for (GameSession recent : sessions.findTop8ByOrderByCreatedAtDesc()) {
+            recentSessionIds.add(recent.getSessionId());
+            if (recent.getSetting() != null && !recent.getSetting().isBlank()) {
+                recentSettings.add(recent.getSetting());
+            }
+        }
+
+        Set<String> avoidNames = new LinkedHashSet<>(LlamaService.OVERUSED_NAMES);
+        if (!recentSessionIds.isEmpty()) {
+            for (StoryCharacter used : characters.findBySessionIdIn(recentSessionIds)) {
+                avoidNames.add(used.getName());
+            }
+        }
+
+        Deque<Premise> premises = new ArrayDeque<>();
         Exception lastError = null;
 
         for (int attempt = 0; attempt < PLAN_ATTEMPTS; attempt++) {
             try {
-                return parsePlan(llama.generatePlan());
+                if (premises.isEmpty()) {
+                    premises.addAll(brainstormPremises(
+                            recentSettings, avoidNames));
+                }
+                Premise premise = premises.poll();
+                String json = llama.generatePlan(
+                        premise.setting(), premise.era(), premise.tone(),
+                        premise.conflict(), premise.characters());
+                return parsePlan(json, premise);
             } catch (Exception e) {
+                if (e instanceof InterruptedException) throw e;
                 lastError = e;
             }
         }
@@ -381,7 +563,84 @@ public class StoryService {
                 lastError);
     }
 
-    private Plan parsePlan(String json) throws Exception {
+    // One brainstormed story idea, chosen before the plan is written
+    private record Premise(String setting, String era, String tone,
+                           String conflict, List<String> characters) {
+    }
+
+    // Brainstorm premises and return them in random order, with any
+    // that repeat a recent setting or name moved to the back
+    private List<Premise> brainstormPremises(List<String> recentSettings,
+                                             Set<String> avoidNames)
+            throws Exception {
+
+        JsonNode list = mapper.readTree(llama.generatePremises(
+                        recentSettings, new ArrayList<>(avoidNames)))
+                .path("premises");
+
+        List<Premise> fresh = new ArrayList<>();
+        List<Premise> repeats = new ArrayList<>();
+
+        for (JsonNode node : list) {
+            String setting = node.path("setting").asText().trim();
+            String conflict = node.path("conflict").asText().trim();
+            List<String> names = new ArrayList<>();
+            for (JsonNode name : node.path("characters")) {
+                String clean = name.asText().trim();
+                if (!clean.isEmpty()) {
+                    names.add(clean);
+                }
+            }
+            if (setting.isEmpty() || conflict.isEmpty() || names.isEmpty()) {
+                continue;
+            }
+
+            Premise premise = new Premise(
+                    setting,
+                    textOr(node, "era", "unspecified"),
+                    textOr(node, "tone", "adventurous"),
+                    conflict,
+                    names);
+
+            if (isRepeat(premise, recentSettings, avoidNames)) {
+                repeats.add(premise);
+            } else {
+                fresh.add(premise);
+            }
+        }
+
+        Collections.shuffle(fresh);
+        Collections.shuffle(repeats);
+        fresh.addAll(repeats);
+
+        if (fresh.isEmpty()) {
+            throw new IllegalStateException("No usable premises");
+        }
+        return fresh;
+    }
+
+    private boolean isRepeat(Premise premise, List<String> recentSettings,
+                             Set<String> avoidNames) {
+
+        String setting = premise.setting().toLowerCase(Locale.ROOT);
+        for (String recent : recentSettings) {
+            String old = recent.toLowerCase(Locale.ROOT);
+            if (setting.contains(old) || old.contains(setting)) {
+                return true;
+            }
+        }
+
+        for (String name : premise.characters()) {
+            for (String avoid : avoidNames) {
+                if (mentions(name, avoid)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private Plan parsePlan(String json, Premise premise) throws Exception {
         System.out.println("[DEBUG] Raw adventure plan:");
         System.out.println(json);
         JsonNode plan = mapper.readTree(json);
@@ -438,11 +697,14 @@ public class StoryService {
                         + "and the adventure ends in failure")
         );
 
+        session.setStoryBible(premise.setting(), premise.era(),
+                premise.tone());
+
         return new Plan(session, cast);
     }
 
-    // Accepts the structured form, or the older "Name - description"
-    // text the model sometimes falls back to.
+    // Accepts a character object, or a plain "Name - description"
+    // string, which the model sometimes returns instead.
 
     private StoryCharacter parseCharacter(
             String sessionId, JsonNode node) {
